@@ -436,12 +436,13 @@ with st.expander(tr("Test translation and audio")):
     samples={"en":"I need water.","ta":"எனக்கு தண்ணீர் வேண்டும்.","hi":"मुझे पानी चाहिए।","kn":"ನನಗೆ ನೀರು ಬೇಕು.","te":"నాకు నీళ్లు కావాలి."}
     test_source=LANGUAGES[st.selectbox(tr("Test spoken language"),list(LANGUAGES),key="test_source")]
     test_target=LANGUAGES[st.selectbox(tr("Test receiving language"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="test_target")]
-    st.write(samples[test_source])
+    sample=samples.get(test_source) or ui_translate("I need water.",test_source)
+    st.write(sample)
     if st.button(tr("Test translation and audio"),key="run_language_test"):
         # Negative IDs isolate fixed, public test phrases from real messages.
-        test_id=-100-list(samples).index(test_source)
+        test_id=-100-list(LANGUAGES.values()).index(test_source)
         with st.spinner(tr("Testing translation and audio…")):
-            result=translate_message(test_id,samples[test_source],test_target,test_source)
+            result=translate_message(test_id,sample,test_target,test_source)
             sound=speech_audio(result,test_target) if result else None
         st.session_state["language_test_result"]=(test_source,test_target,result,sound)
     test_result=st.session_state.get("language_test_result")
@@ -496,15 +497,16 @@ def conversation():
                         if translated:
                             st.caption(tr("Translation")+" · "+preferred)
                             st.text(translated)
-                            message_audio(mid,translated,target)
+                            if st.button(tr("Listen to message"),key="listen_translated_"+str(mid)):
+                                message_audio(mid,translated,target)
                         else:
                             st.warning(tr("Translation unavailable. Original message shown."))
                             if st.button(tr("Retry translation"),key="retry_"+str(mid)):
                                 st.session_state.pop(attempt,None)
                                 st.rerun()
-                            if not audio:
+                            if not audio and st.button(tr("Listen to message"),key="listen_original_"+str(mid)):
                                 message_audio(mid,body,source_lang or "en")
-                    elif not audio:
+                    elif not audio and st.button(tr("Listen to message"),key="listen_original_"+str(mid)):
                         message_audio(mid,body,source_lang or "en")
                 elif not audio:
                     speak(body,source_lang or "en")
@@ -567,8 +569,10 @@ with st.expander(tr("Conversation settings")):
     st.checkbox("Automatically refresh incoming messages (may interrupt playback)",key="auto_refresh",value=True)
 st.divider()
 st.subheader(tr("Conversation"))
-conversation()
-st.button(tr("Refresh conversation"),use_container_width=True)
-inbox_status()
+@st.fragment(run_every=1 if st.session_state.get("auto_refresh",True) else None)
+def live_conversation():
+    st.button(tr("Refresh conversation"),use_container_width=True)
+    conversation()
+live_conversation()
 st.caption("Use demonstration data only. Share connection codes privately.")
 st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
