@@ -49,6 +49,7 @@ def db():
         if "source_lang" not in [r[1] for r in con.execute("PRAGMA table_info(messages)")]:
             con.execute("ALTER TABLE messages ADD COLUMN source_lang TEXT")
         con.execute("CREATE TABLE IF NOT EXISTS translations (mid INTEGER, lang TEXT, body TEXT, PRIMARY KEY(mid,lang))")
+        con.execute("CREATE TABLE IF NOT EXISTS paired_rooms (rid TEXT PRIMARY KEY)")
         con.execute("CREATE TABLE IF NOT EXISTS presence (rid TEXT, role TEXT, seen INTEGER, PRIMARY KEY(rid,role))")
         yield con
         con.commit()
@@ -312,7 +313,8 @@ if not staff and not resident:
 if st.button(tr("Disconnect")):
     with db() as con:
         if st.session_state.get("active_rid"):
-            con.execute("DELETE FROM presence WHERE rid=? AND role=?",(st.session_state.active_rid,"Caregiver" if staff else "Resident"))
+            con.execute("DELETE FROM paired_rooms WHERE rid=?",(st.session_state.active_rid,))
+            con.execute("DELETE FROM presence WHERE rid=?",(st.session_state.active_rid,))
     st.session_state.access=""
     st.query_params.clear()
     st.rerun()
@@ -334,13 +336,17 @@ if staff:
         st.stop()
     selected=st.selectbox(tr("Who would you like to talk to?"),people,format_func=lambda x:x[1])
     rid,_,key,expires=selected
-    with st.expander("Your connection code — share with receiver",expanded=True):
+    with db() as con:
+        already_paired=bool(con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone())
+    with st.expander("Your connection code — share with receiver",expanded=not already_paired):
         if st.button("Renew connection code (3 minutes)",use_container_width=True):
             with db() as con:
                 con.execute("UPDATE residents SET expires=? WHERE id=? AND gid=?",(int(time.time())+180,rid,gid))
             st.rerun()
         st.write("Invitation expires 3 minutes after generation. Existing conversations remain active.")
-        if expires<=time.time():
+        if already_paired:
+            st.success(tr("Already connected. Invitation expiry does not end the conversation."))
+        elif expires<=time.time():
             st.warning("Invitation expired. Generate a fresh invitation above.")
         else:
             st.caption("Invitation valid until "+time.strftime("%H:%M:%S UTC",time.gmtime(expires)))
@@ -360,7 +366,11 @@ else:
         invitation=con.execute("SELECT code,expires FROM reverse_invites WHERE gid=? ORDER BY expires DESC LIMIT 1",(gid,)).fetchone()
     if invitation:
         with st.expander("Your connection code — share with caregiver",expanded=True):
-            if invitation[1]>time.time():
+            with db() as con:
+                already_paired=bool(con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone())
+            if already_paired:
+                st.success(tr("Already connected. Invitation expiry does not end the conversation."))
+            elif invitation[1]>time.time():
                 st.code(invitation[0],language=None)
                 share_invite(invitation[0],"giver")
                 st.caption("Valid until "+time.strftime("%H:%M:%S UTC",time.gmtime(invitation[1])))
@@ -380,8 +390,13 @@ def connection_status():
     with db() as con:
         con.execute("INSERT OR REPLACE INTO presence VALUES (?,?,?)",(rid,sender,now))
         peer=con.execute("SELECT seen FROM presence WHERE rid=? AND role<>?",(rid,sender)).fetchone()
-    if peer and now-peer[0]<15:
-        st.success(tr("Connected — both devices are in this conversation."))
+        if peer and now-peer[0]<15:
+            con.execute("INSERT OR IGNORE INTO paired_rooms VALUES (?)",(rid,))
+        paired=con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone()
+    if paired:
+        st.success(tr("Connected — conversation remains active until disconnected."))
+        if not peer or now-peer[0]>=15:
+            st.caption(tr("Other device temporarily offline."))
     else:
         st.info(tr("Waiting for the other device to join this conversation…"))
 connection_status()
