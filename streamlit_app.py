@@ -9,6 +9,10 @@ import time
 import requests
 from functools import lru_cache
 import tempfile
+import base64
+
+AI_BASE=os.environ.get('VOICEBRIDGE_AI_URL','https://voicebridge.speakguru.workers.dev').rstrip('/')
+LOCALES={'en':'en-IN','ta':'ta-IN','hi':'hi-IN','te':'te-IN','ml':'ml-IN','kn':'kn-IN','bn':'bn-IN','mr':'mr-IN','gu':'gu-IN','pa':'pa-IN','or':'or-IN','as':'as-IN','ur':'ur-PK'}
 
 @lru_cache(maxsize=1)
 def speech_model():
@@ -16,6 +20,14 @@ def speech_model():
     return WhisperModel("tiny", device="cpu", compute_type="int8")
 
 def transcribe_local(audio):
+    try:
+        if len(audio)<=2000000:
+            response=requests.post(AI_BASE+"/api/transcribe",json={"audio":base64.b64encode(audio).decode("ascii")},timeout=45)
+            response.raise_for_status()
+            result=response.json().get("text","").strip()
+            if result: return result
+    except Exception as exc:
+        print("Worker speech recognition failed:",type(exc).__name__,flush=True)
     with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
         tmp.write(audio); tmp.flush()
         segments, _ = speech_model().transcribe(tmp.name, beam_size=1, vad_filter=True)
@@ -34,6 +46,8 @@ def db():
         con.execute("CREATE TABLE IF NOT EXISTS reverse_invites (code TEXT PRIMARY KEY, gid TEXT, expires INTEGER)")
         if "audio" not in [r[1] for r in con.execute("PRAGMA table_info(messages)")]:
             con.execute("ALTER TABLE messages ADD COLUMN audio BLOB")
+        if "source_lang" not in [r[1] for r in con.execute("PRAGMA table_info(messages)")]:
+            con.execute("ALTER TABLE messages ADD COLUMN source_lang TEXT")
         con.execute("CREATE TABLE IF NOT EXISTS translations (mid INTEGER, lang TEXT, body TEXT, PRIMARY KEY(mid,lang))")
         yield con
         con.commit()
@@ -58,11 +72,22 @@ def share_invite(code, role):
 
 LANGUAGES={"English":"en","Tamil — தமிழ்":"ta","Hindi — हिन्दी":"hi","Telugu — తెలుగు":"te","Malayalam — മലയാളം":"ml","Kannada — ಕನ್ನಡ":"kn","Bengali — বাংলা":"bn","Marathi — मराठी":"mr","Gujarati — ગુજરાતી":"gu","Punjabi — ਪੰਜਾਬੀ":"pa","Odia — ଓଡ଼ିଆ":"or","Urdu — اردو":"ur","Assamese — অসমীয়া":"as"}
 
-def translate_message(mid, body, target):
+def translate_message(mid, body, target, source=None):
     with db() as con:
         row=con.execute("SELECT body FROM translations WHERE mid=? AND lang=?",(mid,target)).fetchone()
     if row:
         return row[0]
+    if source in LOCALES and target in LOCALES:
+        try:
+            response=requests.post(AI_BASE+"/api/translate",json={"text":body,"source":LOCALES[source],"target":LOCALES[target]},timeout=30)
+            response.raise_for_status()
+            translated=response.json().get("translated","").strip()
+            if translated:
+                with db() as con:
+                    con.execute("INSERT OR REPLACE INTO translations VALUES (?,?,?)",(mid,target,translated))
+                return translated
+        except Exception as exc:
+            print("Worker translation failed:",type(exc).__name__,flush=True)
     params={"client":"gtx","sl":"auto","tl":target,"dt":"t","q":body}
     for host in ("translate.googleapis.com","translate.google.com"):
         try:
@@ -254,6 +279,7 @@ if blind:
     speak("Choose your language, enter or record a message, then press Send.")
 preferred=st.selectbox("Read and listen in your preferred language",list(LANGUAGES),key="preferred_language")
 target=LANGUAGES[preferred]
+source_language=LANGUAGES[st.selectbox("Language you speak or type",list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="source_language")]
 allow_translation=st.checkbox("Translate incoming messages automatically (sends text to external translation service)",value=True)
 st.caption("Demo data only. Translation can be inaccurate; confirm important requests.")
 
@@ -271,9 +297,9 @@ def inbox_status():
 
 def conversation():
     with db() as con:
-        rows=con.execute("SELECT id,sender,body,status,audio FROM messages WHERE rid=? ORDER BY id DESC LIMIT 50",(rid,)).fetchall()
+        rows=con.execute("SELECT id,sender,body,status,audio,source_lang FROM messages WHERE rid=? ORDER BY id DESC LIMIT 50",(rid,)).fetchall()
     st.session_state["seen_"+rid]=max([r[0] for r in rows],default=0)
-    for mid,who,body,status,audio in reversed(rows):
+    for mid,who,body,status,audio,source_lang in reversed(rows):
         with st.chat_message("user" if who==sender else "assistant"):
             st.text(who+" · "+status)
             if body:
@@ -281,7 +307,7 @@ def conversation():
                 if who!=sender and allow_translation:
                     attempt="translated_"+str(mid)+"_"+target
                     if attempt not in st.session_state:
-                        st.session_state[attempt]=translate_message(mid,body,target)
+                        st.session_state[attempt]=translate_message(mid,body,target,source_lang)
                     translated=st.session_state[attempt]
                     if translated:
                         st.caption("Translation · "+preferred)
@@ -361,7 +387,7 @@ if st.button("Send message",type="primary",use_container_width=True) and (body.s
             st.warning("No speech recognized. Record again or add a transcript.")
             st.stop()
     with db() as con:
-        con.execute("INSERT INTO messages (rid,sender,body,audio) VALUES (?,?,?,?)",(rid,sender,outgoing,audio))
+        con.execute("INSERT INTO messages (rid,sender,body,audio,source_lang) VALUES (?,?,?,?,?)",(rid,sender,outgoing,audio,source_language))
     st.session_state["record_version_"+rid]=st.session_state.get("record_version_"+rid,0)+1
     st.session_state["clear_draft_"+rid]=True
     st.rerun()
