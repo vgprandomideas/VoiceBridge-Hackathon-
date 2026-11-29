@@ -132,18 +132,29 @@ def speak(body, lang="en"):
 
 
 st.markdown("""<style>
-.stApp {background: radial-gradient(ellipse at 90% 0%, #dcefeb 0%, transparent 45%), linear-gradient(145deg,#f7fafc,#edf3f8); color:#142d40;}
-[data-testid="stHeader"] {background:transparent;}
-.block-container {max-width:760px;padding:2.5rem 1.4rem 3rem;}
-.stButton button, .stFormSubmitButton button {min-height:3.2rem;font-size:1.05rem;border-radius:12px;font-weight:600;}
-.stTextArea textarea {font-size:1.1rem;}
-[data-testid="stForm"], [data-testid="stChatMessage"] {background:#ffffff;border:1px solid #d7e3e9;border-radius:16px;padding:1rem;}
-h1,h2,h3,p,label {color:#142d40;}
-.vb-brand {background:linear-gradient(120deg,#102c43,#126c70);border-radius:20px;padding:28px;color:white;margin-bottom:24px;box-shadow:0 10px 30px #163c5020;}
-.vb-brand h1 {color:white;margin:0;font-size:2.2rem;}
-.vb-brand p {color:#e0f4f1;margin:8px 0 0;}
+:root {--vb-ink:#172d39;--vb-teal:#087b70;--vb-muted:#526874;--vb-line:#d9e4e7;}
+.stApp {background:#f3f7f8;color:var(--vb-ink);}
+[data-testid="stHeader"] {background:#f3f7f8;}
+.block-container {max-width:800px;padding:2rem 1.5rem 3rem;}
+.stApp h1,.stApp h2,.stApp h3 {letter-spacing:-.035em;color:var(--vb-ink);font-weight:650;}
+.stApp p,.stApp label {line-height:1.55;}
+.stButton button,.stFormSubmitButton button,.stLinkButton a {min-height:48px;border-radius:12px;font-weight:600;transition:background .15s;}
+.stButton button[kind="primary"],.stFormSubmitButton button[kind="primary"] {background:#087b70;border-color:#087b70;color:white;}
+.stButton button:focus-visible,.stLinkButton a:focus-visible {outline:3px solid #e6a62b;outline-offset:3px;}
+[data-testid="stTextArea"] textarea {font-size:1.08rem;line-height:1.55;min-height:100px;}
+[data-testid="stForm"],[data-testid="stExpander"] {background:#fff;border:1px solid var(--vb-line);border-radius:16px;}
+[data-testid="stChatMessage"] {background:white;border:1px solid var(--vb-line);border-radius:18px;padding:16px;margin:8px 0;box-shadow:0 2px 6px #172d3906;}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {background:#e8f5f1;border-color:#c8e5dd;}
+[data-testid="stChatMessage"] [data-testid="stText"] {white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.05rem;}
+[data-testid="stAlert"] {border-radius:12px;}
+[data-testid="stAudioInput"] {background:white;border:1px solid var(--vb-line);border-radius:14px;padding:10px;}
+.vb-brand {background:linear-gradient(125deg,#103c45,#087b70);border-radius:20px;padding:26px 28px;color:white;margin-bottom:24px;box-shadow:0 8px 24px #103c4515;}
+.vb-brand .eyebrow {font-size:.72rem;font-weight:700;letter-spacing:.16em;color:#c6f0e6;text-transform:uppercase;}
+.vb-brand h1 {color:white;margin:6px 0;font-size:2.15rem;letter-spacing:-.04em;}
+.vb-brand p {color:#e5f5f2;margin:0;font-size:1rem;}
+@media(max-width:600px){.block-container{padding:1rem .85rem 2rem;}.vb-brand{padding:20px;border-radius:16px;margin-bottom:16px;}.vb-brand h1{font-size:1.8rem;}[data-testid="stChatMessage"]{padding:12px;}.stButton button{min-height:50px;}}
 </style>""",unsafe_allow_html=True)
-st.markdown('<div class="vb-brand"><h1>VoiceBridge</h1><p>A simple way to ask for help and stay connected.</p></div>',unsafe_allow_html=True)
+st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication</div><h1>VoiceBridge</h1><p>Speak, type and connect in your own language.</p></div>',unsafe_allow_html=True)
 if "access" not in st.session_state or st.query_params.get("join"):
     st.session_state.access=st.query_params.get("join","").strip().upper()
     join_role=st.query_params.get("role","receiver")
@@ -369,7 +380,8 @@ def conversation():
                     with db() as con:
                         con.execute("UPDATE messages SET status='Acknowledged' WHERE id=? AND rid=?",(mid,rid))
                     st.rerun()
-st.subheader("What would you like to say?")
+st.divider()
+st.subheader("Send a message")
 st.caption("Type, dictate with Wispr Flow, or record a voice message — no mode switching needed.")
 with st.expander("Wispr Flow help (optional)"):
     st.write("1. Install and enable Wispr Flow on a supported device.\n\n2. Select the message box below.\n\n3. Activate Flow using your configured shortcut or supported keyboard.\n\n4. Finish dictating, review the text and tap Send message.")
@@ -380,11 +392,12 @@ if st.session_state.pop("clear_draft_"+rid,False):
     st.session_state[draft_key]=""
 phrases=["I need water","I need food","Please help me","I feel unwell","I need the toilet","Thank you"] if resident else ["I am coming","How can I help?","Please wait","I understand"]
 symbols={"I need water":"💧","I need food":"🍽️","Please help me":"🤝","I feel unwell":"🩹","I need the toilet":"🚻","Thank you":"🙏","I am coming":"🚶","How can I help?":"🤝","Please wait":"⏳","I understand":"✓"}
-for i,phrase in enumerate(phrases):
-    if i%2==0:
-        cols=st.columns(2)
-    if cols[i%2].button(symbols.get(phrase,"")+" "+phrase,use_container_width=True):
-        st.session_state[draft_key]=phrase
+with st.expander("Quick phrases"):
+    for i,phrase in enumerate(phrases):
+        if i%2==0:
+            cols=st.columns(2)
+        if cols[i%2].button(symbols.get(phrase,"")+" "+phrase,use_container_width=True):
+            st.session_state[draft_key]=phrase
 if "pending_transcript_"+rid in st.session_state:
     st.session_state[draft_key]=st.session_state.pop("pending_transcript_"+rid)
 body=st.text_area("Type or dictate a message",key=draft_key,max_chars=700)
@@ -415,8 +428,10 @@ if send_text or send_voice:
     st.rerun()
 with st.expander("Conversation settings"):
     st.checkbox("Automatically refresh incoming messages (may interrupt playback)",key="auto_refresh",value=True)
-st.button("Refresh conversation",use_container_width=True)
+st.divider()
+st.subheader("Conversation")
 conversation()
+st.button("Refresh conversation",use_container_width=True)
 inbox_status()
 st.caption("Use demonstration data only. Share connection codes privately.")
 st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
