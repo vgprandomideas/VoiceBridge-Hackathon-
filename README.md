@@ -53,3 +53,7 @@ Docker startup configuration is present. GitHub-hosted diagnostic jobs failed be
 
 ## Provenance
 Existing VoiceBridge hackathon prototype and subsequent Streamlit adaptation. Pre-hackathon code must not be counted toward originality requirements. Organizer starter-template compliance and eligibility require confirmation.
+
+
+### Recorded speech update
+Recorded audio can now be transcribed using Faster Whisper tiny (CPU/int8), without an API key. First use requires internet access to download model weights and sufficient memory. Wispr Flow remains the device dictation option. Translation still uses the experimental external translation endpoint; translated speech uses browser speech synthesis and installed voices. End-to-end device tests and Docker verification remain pending.
