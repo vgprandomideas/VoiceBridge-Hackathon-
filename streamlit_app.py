@@ -71,9 +71,11 @@ def share_invite(code, role):
     st.link_button("Share via WhatsApp","https://wa.me/?"+urlencode({"text":message}),use_container_width=True)
     st.code(link,language=None)
 
-LANGUAGES={"English":"en","Tamil — தமிழ்":"ta","Hindi — हिन्दी":"hi","Telugu — తెలుగు":"te","Malayalam — മലയാളം":"ml","Kannada — ಕನ್ನಡ":"kn","Bengali — বাংলা":"bn","Marathi — मराठी":"mr","Gujarati — ગુજરાતી":"gu","Punjabi — ਪੰਜਾਬੀ":"pa","Odia — ଓଡ଼ିଆ":"or","Urdu — اردو":"ur","Assamese — অসমীয়া":"as"}
+LANGUAGES={"English":"en","Tamil — தமிழ்":"ta","Hindi — हिन्दी":"hi","Kannada — ಕನ್ನಡ":"kn"}
 
 UI_TEXT={
+"kn":{"Send a message":"ಸಂದೇಶ ಕಳುಹಿಸಿ","Send text":"ಪಠ್ಯ ಕಳುಹಿಸಿ","Send voice":"ಧ್ವನಿ ಕಳುಹಿಸಿ","Conversation":"ಸಂಭಾಷಣೆ","Quick phrases":"ತ್ವರಿತ ನುಡಿಗಟ್ಟುಗಳು","Type or dictate a message":"ಸಂದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮಾತನಾಡಿ","Record voice — tap microphone, then stop":"ಧ್ವನಿ ದಾಖಲಿಸಿ","Acknowledge":"ಸ್ವೀಕೃತಿಯನ್ನು ದೃಢಪಡಿಸಿ","Disconnect":"ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಿ","I need water":"ನನಗೆ ನೀರು ಬೇಕು","I need food":"ನನಗೆ ಆಹಾರ ಬೇಕು","Please help me":"ದಯವಿಟ್ಟು ಸಹಾಯ ಮಾಡಿ","I feel unwell":"ನನಗೆ ಹುಷಾರಿಲ್ಲ","I need the toilet":"ನಾನು ಶೌಚಾಲಯಕ್ಕೆ ಹೋಗಬೇಕು","Thank you":"ಧನ್ಯವಾದಗಳು","I am coming":"ನಾನು ಬರುತ್ತಿದ್ದೇನೆ","How can I help?":"ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?","Please wait":"ದಯವಿಟ್ಟು ಕಾಯಿರಿ","I understand":"ನನಗೆ ಅರ್ಥವಾಯಿತು"},
+
 "ta":{"Send a message":"செய்தி அனுப்பவும்","Send text":"உரை அனுப்பவும்","Send voice":"குரல் அனுப்பவும்","Conversation":"உரையாடல்","Quick phrases":"விரைவுச் சொற்றொடர்கள்","Type or dictate a message":"செய்தியைத் தட்டச்சு செய்யவும் அல்லது பேசவும்","Record voice — tap microphone, then stop":"குரலைப் பதிவு செய்யவும்","Acknowledge":"பெற்றதை உறுதிப்படுத்தவும்","Disconnect":"இணைப்பைத் துண்டிக்கவும்","I need water":"எனக்கு தண்ணீர் வேண்டும்","I need food":"எனக்கு உணவு வேண்டும்","Please help me":"தயவுசெய்து உதவுங்கள்","I feel unwell":"எனக்கு உடல்நிலை சரியில்லை","I need the toilet":"நான் கழிப்பறைக்குச் செல்ல வேண்டும்","Thank you":"நன்றி","I am coming":"நான் வருகிறேன்","How can I help?":"நான் எப்படி உதவலாம்?","Please wait":"தயவுசெய்து காத்திருக்கவும்","I understand":"எனக்குப் புரிகிறது"},
 "hi":{"Send a message":"संदेश भेजें","Send text":"लिखित संदेश भेजें","Send voice":"आवाज़ भेजें","Conversation":"बातचीत","Quick phrases":"त्वरित वाक्य","Type or dictate a message":"संदेश लिखें या बोलें","Record voice — tap microphone, then stop":"आवाज़ रिकॉर्ड करें","Acknowledge":"प्राप्ति की पुष्टि करें","Disconnect":"कनेक्शन समाप्त करें","I need water":"मुझे पानी चाहिए","I need food":"मुझे खाना चाहिए","Please help me":"कृपया मेरी मदद करें","I feel unwell":"मेरी तबीयत ठीक नहीं है","I need the toilet":"मुझे शौचालय जाना है","Thank you":"धन्यवाद","I am coming":"मैं आ रहा हूँ","How can I help?":"मैं कैसे मदद कर सकता हूँ?","Please wait":"कृपया प्रतीक्षा करें","I understand":"मैं समझ गया"}
 }
@@ -187,7 +189,10 @@ st.markdown("""<style>
 }
 </style>""",unsafe_allow_html=True)
 st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication</div><h1>VoiceBridge</h1><p>Speak, type and connect in your own language.</p></div>',unsafe_allow_html=True)
-st.selectbox("Interface language / மொழி / भाषा",list(LANGUAGES),key="ui_language")
+for language_key in ("ui_language","preferred_language","source_language"):
+    if language_key in st.session_state and st.session_state[language_key] not in LANGUAGES:
+        st.session_state[language_key]="English"
+st.selectbox("Interface language / மொழி / भाषा / ಭಾಷೆ",list(LANGUAGES),key="ui_language")
 def show_guide():
     st.markdown("""<style>
     .vb-guide {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;}
