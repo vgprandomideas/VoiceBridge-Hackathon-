@@ -114,10 +114,21 @@ def translate_message(mid, body, target, source=None):
         print("Translation fallback failed:",type(exc).__name__,flush=True)
     return None
 
+@st.cache_data(ttl=3600, max_entries=128, show_spinner=False)
+def speech_audio(body, lang):
+    try:
+        from gtts import gTTS
+        from io import BytesIO
+        output=BytesIO()
+        gTTS(text=body,lang=lang,timeout=(4,8)).write_to_fp(output)
+        return output.getvalue()
+    except Exception:
+        return None
+
 def speak(body, lang="en"):
     safe=json.dumps(body).replace("<","\\u003c")
     locale=LOCALES.get(lang,lang)
-    components.html('<button onclick="play()">Listen to message</button><span id="status" role="status"></span><script>function play(){let status=document.getElementById("status");if(!window.speechSynthesis){status.textContent=" Speech playback unsupported";return;}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(locale)+';let voices=speechSynthesis.getVoices();let v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(x=>x.lang.split("-")[0]===u.lang.split("-")[0]);if(!v){status.textContent=" No installed voice for this language. Try audio playback below.";return;}u.voice=v;u.rate=0.9;u.onerror=()=>status.textContent=" Playback failed; check device speech settings";u.onstart=()=>status.textContent=" Playing";u.onend=()=>status.textContent="";speechSynthesis.speak(u);}</script>',height=55)
+    components.html('<button onclick="play()">Listen to message</button><span id="status" role="status"></span><script>function play(){let status=document.getElementById("status");if(!window.speechSynthesis){status.textContent=" Speech playback unsupported";return;}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(locale)+';let voices=speechSynthesis.getVoices();let v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(x=>x.lang.split("-")[0]===u.lang.split("-")[0]);if(!v){status.textContent=" No installed voice for this language. Try online audio playback if available.";return;}u.voice=v;u.rate=0.9;u.onerror=()=>status.textContent=" Playback failed; check device speech settings";u.onstart=()=>status.textContent=" Playing";u.onend=()=>status.textContent="";speechSynthesis.speak(u);}</script>',height=55)
 
 
 st.markdown("""<style>
@@ -335,6 +346,12 @@ def conversation():
                         st.caption("Translation · "+preferred)
                         st.text(translated)
                         speak(translated,target)
+                        if st.button("Play translated audio (online)",key="tts_"+str(mid)+"_"+target):
+                            st.session_state["tts_audio_"+str(mid)+"_"+target]=speech_audio(translated,target)
+                            if not st.session_state["tts_audio_"+str(mid)+"_"+target]:
+                                st.warning("Online speech unavailable. Try device playback or read the translation.")
+                        if st.session_state.get("tts_audio_"+str(mid)+"_"+target):
+                            st.audio(st.session_state["tts_audio_"+str(mid)+"_"+target],format="audio/mp3")
                     else:
                         st.warning("Translation unavailable. Original text shown.")
                         st.caption("Retry before listening to a translated message.")
