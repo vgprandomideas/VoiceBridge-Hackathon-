@@ -49,6 +49,7 @@ def db():
         if "source_lang" not in [r[1] for r in con.execute("PRAGMA table_info(messages)")]:
             con.execute("ALTER TABLE messages ADD COLUMN source_lang TEXT")
         con.execute("CREATE TABLE IF NOT EXISTS translations (mid INTEGER, lang TEXT, body TEXT, PRIMARY KEY(mid,lang))")
+        con.execute("CREATE TABLE IF NOT EXISTS presence (rid TEXT, role TEXT, seen INTEGER, PRIMARY KEY(rid,role))")
         yield con
         con.commit()
     finally:
@@ -214,6 +215,9 @@ if not staff and not resident:
     st.caption("For demonstration only. Not an emergency service.")
     st.stop()
 if st.button("Disconnect"):
+    with db() as con:
+        if st.session_state.get("active_rid"):
+            con.execute("DELETE FROM presence WHERE rid=? AND role=?",(st.session_state.active_rid,"Caregiver" if staff else "Resident"))
     st.session_state.access=""
     st.query_params.clear()
     st.rerun()
@@ -272,6 +276,22 @@ else:
                     con.execute("DELETE FROM reverse_invites WHERE gid=?",(gid,))
                     con.execute("INSERT INTO reverse_invites VALUES (?,?,?)",(invite_code(con),gid,int(time.time())+180))
                 st.rerun()
+
+st.session_state.active_rid=rid
+
+@st.fragment(run_every=2)
+def connection_status():
+    now=int(time.time())
+    with db() as con:
+        con.execute("INSERT OR REPLACE INTO presence VALUES (?,?,?)",(rid,sender,now))
+        peer=con.execute("SELECT seen FROM presence WHERE rid=? AND role<>?",(rid,sender)).fetchone()
+    if peer and now-peer[0]<15:
+        st.success("Connected — both devices are in this conversation.")
+    else:
+        st.info("Waiting for the other device to join this conversation…")
+connection_status()
+if st.session_state.pop("sent_"+rid,False):
+    st.success("Message saved and sent to the conversation.")
 
 blind=st.checkbox("Accessible mode — larger text and spoken guidance")
 if blind:
@@ -381,20 +401,19 @@ if st.button("Send message",type="primary",use_container_width=True) and (body.s
             with st.spinner("Converting voice to text…"):
                 outgoing=transcribe_local(audio)
         except Exception:
-            st.warning("Speech recognition failed. Add a transcript with Wispr Flow to enable translation.")
-            st.stop()
+            st.warning("Speech recognition failed. Sending original audio.")
         if not outgoing:
-            st.warning("No speech recognized. Record again or add a transcript.")
-            st.stop()
+            st.warning("No speech recognized. Sending original audio.")
     with db() as con:
         con.execute("INSERT INTO messages (rid,sender,body,audio,source_lang) VALUES (?,?,?,?,?)",(rid,sender,outgoing,audio,source_language))
+    st.session_state["sent_"+rid]=True
     st.session_state["record_version_"+rid]=st.session_state.get("record_version_"+rid,0)+1
     st.session_state["clear_draft_"+rid]=True
     st.rerun()
 with st.expander("Conversation settings"):
     st.checkbox("Automatically refresh incoming messages (may interrupt playback)",key="auto_refresh",value=True)
-inbox_status()
 st.button("Refresh conversation",use_container_width=True)
 conversation()
+inbox_status()
 st.caption("Use demonstration data only. Share connection codes privately.")
 st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
