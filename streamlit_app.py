@@ -7,6 +7,19 @@ from urllib.parse import urlencode
 import re
 import time
 import requests
+from functools import lru_cache
+import tempfile
+
+@lru_cache(maxsize=1)
+def speech_model():
+    from faster_whisper import WhisperModel
+    return WhisperModel("tiny", device="cpu", compute_type="int8")
+
+def transcribe_local(audio):
+    with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
+        tmp.write(audio); tmp.flush()
+        segments, _ = speech_model().transcribe(tmp.name, beam_size=1, vad_filter=True)
+        return " ".join(seg.text.strip() for seg in segments).strip()
 
 st.set_page_config(page_title="VoiceBridge", page_icon="🎙️", layout="centered")
 @contextmanager
@@ -302,18 +315,18 @@ if "pending_transcript_"+rid in st.session_state:
 body=st.text_area("Message — type or dictate with Wispr Flow",key=draft_key,max_chars=700)
 recording=st.audio_input("Record your original voice",key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0))) if method=="Record original voice" else None
 if recording:
-    if os.environ.get("OPENAI_API_KEY"):
-        if st.button("Transcribe recording",use_container_width=True):
-            try:
-                response=requests.post("https://api.openai.com/v1/audio/transcriptions",headers={"Authorization":"Bearer "+os.environ["OPENAI_API_KEY"]},files={"file":("voice.wav",recording.getvalue(),"audio/wav")},data={"model":"whisper-1"},timeout=60)
-                response.raise_for_status()
-                st.session_state["pending_transcript_"+rid]=response.json()["text"]
+    if st.button("Convert voice to text",use_container_width=True):
+        try:
+            with st.spinner("Recognizing speech (first use downloads the speech model)…"):
+                transcript=transcribe_local(recording.getvalue())
+            if transcript:
+                st.session_state["pending_transcript_"+rid]=transcript
                 st.rerun()
-            except Exception:
-                st.error("Transcription unavailable. Use Wispr Flow or type the transcript.")
-    else:
-        st.warning("Automatic transcription is unavailable on this deployment. Dictate the transcript with Wispr Flow in the message box before sending to enable translated text and speech.")
-    st.caption("Review your recording before sending. You can add text using Wispr Flow.")
+            else:
+                st.warning("No speech recognized. Try again or dictate with Wispr Flow.")
+        except Exception:
+            st.error("Speech recognition unavailable. Use Wispr Flow or type the transcript.")
+    st.caption("Review the transcript before sending. Original audio is also shared.")
 if recording and not body.strip():
     st.info("For translated voice and text, add a transcript using Wispr Flow or type the message. Audio alone can only be replayed in its original language.")
 if st.button("Send message",type="primary",use_container_width=True) and (body.strip() or recording):
@@ -321,8 +334,19 @@ if st.button("Send message",type="primary",use_container_width=True) and (body.s
     if audio and len(audio)>8*1024*1024:
         st.error("Recording too large. Please record a shorter message.")
         st.stop()
+    outgoing=body.strip()
+    if audio and not outgoing:
+        try:
+            with st.spinner("Converting voice to text…"):
+                outgoing=transcribe_local(audio)
+        except Exception:
+            st.warning("Speech recognition failed. Add a transcript with Wispr Flow to enable translation.")
+            st.stop()
+        if not outgoing:
+            st.warning("No speech recognized. Record again or add a transcript.")
+            st.stop()
     with db() as con:
-        con.execute("INSERT INTO messages (rid,sender,body,audio) VALUES (?,?,?,?)",(rid,sender,body.strip(),audio))
+        con.execute("INSERT INTO messages (rid,sender,body,audio) VALUES (?,?,?,?)",(rid,sender,outgoing,audio))
     st.session_state["record_version_"+rid]=st.session_state.get("record_version_"+rid,0)+1
     st.session_state["clear_draft_"+rid]=True
     st.rerun()
@@ -332,4 +356,4 @@ inbox_status()
 st.button("Refresh conversation",use_container_width=True)
 conversation()
 st.caption("Use demonstration data only. Share connection codes privately.")
-st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Audio-only messages require a Wispr transcript for translation. Local SQLite data may be lost on cloud restarts.")
+st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
