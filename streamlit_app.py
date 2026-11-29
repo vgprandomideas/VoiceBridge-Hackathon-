@@ -64,7 +64,7 @@ def translate_message(mid, body, target):
     if row:
         return row[0]
     try:
-        response=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":target,"dt":"t","q":body},timeout=4)
+        response=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":target,"dt":"t","q":body},timeout=8)
         response.raise_for_status()
         translated="".join(part[0] or "" for part in response.json()[0])
         if not translated:
@@ -274,7 +274,7 @@ def conversation():
                         speak(translated,target)
                     else:
                         st.warning("Translation unavailable. Original text shown.")
-                        speak(body,"en")
+                        st.caption("Retry before listening to a translated message.")
                         if st.button("Retry translation",key="retry_"+str(mid)):
                             st.session_state.pop(attempt,None)
                             st.rerun()
@@ -328,7 +328,7 @@ if recording:
             st.error("Speech recognition unavailable. Use Wispr Flow or type the transcript.")
     st.caption("Review the transcript before sending. Original audio is also shared.")
 if recording and not body.strip():
-    st.info("For translated voice and text, add a transcript using Wispr Flow or type the message. Audio alone can only be replayed in its original language.")
+    st.info("Sending a recording without text automatically attempts speech recognition. You can also provide a transcript using Wispr Flow.")
 if st.button("Send message",type="primary",use_container_width=True) and (body.strip() or recording):
     audio=recording.getvalue() if recording else None
     if audio and len(audio)>8*1024*1024:
