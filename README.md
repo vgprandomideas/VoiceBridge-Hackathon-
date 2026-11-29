@@ -27,16 +27,17 @@ Prepared for the Scaler × Wispr Flow Hackathon (Streamlit edition).
 6. Try original voice recording and playback, or select a preferred language for incoming text translation.
 7. Try creating a care group with multiple people. Each receiver has a separate conversation.
 
-Either role can initiate a connection. For local Docker testing, enter the code manually; shared links default to the hosted demo unless VOICEBRIDGE_PUBLIC_URL is configured.
+Either role can initiate a connection. For local Docker testing, open http://localhost:3000 in two independent browser sessions on the same computer. For another device on the same Wi-Fi, open http://<host-computer-LAN-IP>:3000 on both devices (allow TCP port 3000 through the host firewall if needed). Invitations use the current request host by default; localhost links cannot be opened on another device. Enter codes manually if needed. Microphone recording on LAN HTTP may be blocked by browser secure-context rules; use localhost or HTTPS for voice recording.
 
 ## Wispr Flow
-Select Dictate with Wispr Flow, focus the message field and activate Flow on a supported device. Review the inserted text before sending. Integration is device-level dictation, not a direct Wispr API. Typing and quick phrases remain available without Flow.
+Focus the message field and activate Flow on a supported device. Review the inserted text before sending. Integration is device-level dictation, not a direct Wispr API. Typing and quick phrases remain available without Flow.
 
 ## Dependencies and fallback
 - Python, Streamlit and SQLite: core application and local storage.
 - Browser speech synthesis and microphone: device-dependent playback and recording.
 - Experimental external text translation: internet required; original text remains available if translation fails.
-- Optional OpenAI transcription: OPENAI_API_KEY enables transcription of recorded audio; otherwise use original audio, typing or Wispr dictation. No key required for startup.
+- Recorded speech uses the hosted VoiceBridge AI endpoint with local Faster Whisper fallback. No API key is required for startup.
+- Optional environment variables: `VOICEBRIDGE_PUBLIC_URL` overrides the invitation base URL; `VOICEBRIDGE_AI_URL` overrides the hosted AI endpoint; `VOICEBRIDGE_DB` sets the SQLite path (Docker sets `/data/voicebridge.sqlite`).
 
 ## Safety and prototype limitations
 Use synthetic demonstration data only. Not a clinical or emergency service. Translation can be inaccurate. Connection codes are bearer credentials; share privately. Hosted SQLite data may reset. Production authentication, retention controls and clinical validation are outside this prototype.
@@ -56,4 +57,4 @@ Existing VoiceBridge hackathon prototype and subsequent Streamlit adaptation. Pr
 
 
 ### Recorded speech update
-Recorded audio can now be transcribed using Faster Whisper tiny (CPU/int8), without an API key. First use requires internet access to download model weights and sufficient memory. Wispr Flow remains the device dictation option. Translation still uses the experimental external translation endpoint; translated speech uses browser speech synthesis and installed voices. End-to-end device tests and Docker verification remain pending.
+Recorded audio can now be transcribed using Faster Whisper tiny (CPU/int8), without an API key. First use requires internet access to download model weights and sufficient memory. Wispr Flow remains the device dictation option. Translation still uses the experimental external translation endpoint; translated speech uses gTTS with browser speech synthesis fallback. End-to-end device tests and Docker verification remain pending.
