@@ -19,10 +19,10 @@ def speech_model():
     from faster_whisper import WhisperModel
     return WhisperModel("tiny", device="cpu", compute_type="int8")
 
-def transcribe_local(audio):
+def transcribe_local(audio, language=None):
     try:
         if len(audio)<=2000000:
-            response=requests.post(AI_BASE+"/api/transcribe",json={"audio":base64.b64encode(audio).decode("ascii")},timeout=45)
+            response=requests.post(AI_BASE+"/api/transcribe",json={"audio":base64.b64encode(audio).decode("ascii"),"language":LOCALES.get(language,"")},timeout=45)
             response.raise_for_status()
             result=response.json().get("text","").strip()
             if result: return result
@@ -30,7 +30,7 @@ def transcribe_local(audio):
         print("Worker speech recognition failed:",type(exc).__name__,flush=True)
     with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
         tmp.write(audio); tmp.flush()
-        segments, _ = speech_model().transcribe(tmp.name, beam_size=1, vad_filter=True)
+        segments, _ = speech_model().transcribe(tmp.name, beam_size=1, vad_filter=True, language=language)
         return " ".join(seg.text.strip() for seg in segments).strip()
 
 st.set_page_config(page_title="VoiceBridge", page_icon="🎙️", layout="centered")
@@ -78,6 +78,8 @@ def translate_message(mid, body, target, source=None):
         row=con.execute("SELECT body FROM translations WHERE mid=? AND lang=?",(mid,target)).fetchone()
     if row:
         return row[0]
+    if source == target:
+        return body
     if source in LOCALES and target in LOCALES:
         try:
             response=requests.post(AI_BASE+"/api/translate",json={"text":body,"source":LOCALES[source],"target":LOCALES[target]},timeout=30)
@@ -114,8 +116,8 @@ def translate_message(mid, body, target, source=None):
 
 def speak(body, lang="en"):
     safe=json.dumps(body).replace("<","\\u003c")
-    locale={"en":"en-IN","ta":"ta-IN","hi":"hi-IN","ur":"ur-PK"}.get(lang,lang)
-    components.html('<button onclick="play()">Listen to message</button><span id="status" role="status"></span><script>function play(){let status=document.getElementById("status");if(!window.speechSynthesis){status.textContent=" Speech playback unsupported";return;}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(locale)+';let voices=speechSynthesis.getVoices();let v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(x=>x.lang.split("-")[0]===u.lang.split("-")[0]);if(v)u.voice=v;u.onerror=()=>status.textContent=" Playback failed; check device speech settings";u.onstart=()=>status.textContent=" Playing";u.onend=()=>status.textContent="";speechSynthesis.speak(u);}</script>',height=55)
+    locale=LOCALES.get(lang,lang)
+    components.html('<button onclick="play()">Listen to message</button><span id="status" role="status"></span><script>function play(){let status=document.getElementById("status");if(!window.speechSynthesis){status.textContent=" Speech playback unsupported";return;}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(locale)+';let voices=speechSynthesis.getVoices();let v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(x=>x.lang.split("-")[0]===u.lang.split("-")[0]);if(!v){status.textContent=" No installed voice for this language. Try audio playback below.";return;}u.voice=v;u.rate=0.9;u.onerror=()=>status.textContent=" Playback failed; check device speech settings";u.onstart=()=>status.textContent=" Playing";u.onend=()=>status.textContent="";speechSynthesis.speak(u);}</script>',height=55)
 
 
 st.markdown("""<style>
@@ -340,7 +342,7 @@ def conversation():
                             st.session_state.pop(attempt,None)
                             st.rerun()
                 else:
-                    speak(body,target)
+                    speak(body,source_lang or target)
             if audio:
                 st.audio(audio,format="audio/wav")
             if staff and who=="Resident" and status=="New":
@@ -373,33 +375,23 @@ for i,phrase in enumerate(phrases):
         st.session_state[draft_key]=phrase
 if "pending_transcript_"+rid in st.session_state:
     st.session_state[draft_key]=st.session_state.pop("pending_transcript_"+rid)
-body=st.text_area("Message — type or dictate with Wispr Flow",key=draft_key,max_chars=700)
-recording=st.audio_input("Record your original voice",key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0))) if method=="Record original voice" else None
-if recording:
-    if st.button("Convert voice to text",use_container_width=True):
-        try:
-            with st.spinner("Recognizing speech (first use downloads the speech model)…"):
-                transcript=transcribe_local(recording.getvalue())
-            if transcript:
-                st.session_state["pending_transcript_"+rid]=transcript
-                st.rerun()
-            else:
-                st.warning("No speech recognized. Try again or dictate with Wispr Flow.")
-        except Exception:
-            st.error("Speech recognition unavailable. Use Wispr Flow or type the transcript.")
-    st.caption("Review the transcript before sending. Original audio is also shared.")
-if recording and not body.strip():
-    st.info("Sending a recording without text automatically attempts speech recognition. You can also provide a transcript using Wispr Flow.")
-if st.button("Send message",type="primary",use_container_width=True) and (body.strip() or recording):
+if method=="Record original voice":
+    recording=st.audio_input("Tap microphone to record, then stop",key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
+    body=""
+    st.caption("Tap Send voice after recording. Speech recognition and translation are automatic.")
+else:
+    recording=None
+    body=st.text_area("Message",key=draft_key,max_chars=700)
+if st.button("Send voice" if method=="Record original voice" else "Send message",type="primary",use_container_width=True,disabled=not (body.strip() or recording)):
     audio=recording.getvalue() if recording else None
-    if audio and len(audio)>8*1024*1024:
-        st.error("Recording too large. Please record a shorter message.")
+    if audio and len(audio)>2000000:
+        st.error("Recording too large. Please record a shorter message (under about 60 seconds).")
         st.stop()
     outgoing=body.strip()
     if audio and not outgoing:
         try:
             with st.spinner("Converting voice to text…"):
-                outgoing=transcribe_local(audio)
+                outgoing=transcribe_local(audio,source_language)
         except Exception:
             st.warning("Speech recognition failed. Sending original audio.")
         if not outgoing:
