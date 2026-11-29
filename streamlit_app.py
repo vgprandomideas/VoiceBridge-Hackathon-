@@ -391,7 +391,7 @@ preferred=st.selectbox(tr("Read and listen in your preferred language"),list(LAN
 target=LANGUAGES[preferred]
 source_language=LANGUAGES[st.selectbox(tr("Language you speak or type"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="source_language")]
 allow_translation=st.checkbox(tr("Translate incoming messages automatically (sends text to external translation service)"),value=True)
-st.caption("Demo data only. Translation can be inaccurate; confirm important requests.")
+st.caption(tr("Translation ON: incoming messages are translated into your receiving language and playable audio is prepared. Translation OFF: original messages only. Online audio uses an external speech service. Use demo data only."))
 
 @st.fragment(run_every=0.5)
 def inbox_status():
@@ -405,42 +405,59 @@ def inbox_status():
     else:
         st.caption("Listening for new messages…")
 
+def message_audio(mid,body,lang):
+    audio_key="tts_audio_"+str(mid)+"_"+lang
+    if audio_key not in st.session_state:
+        st.session_state[audio_key]=speech_audio(body,lang)
+    generated=st.session_state[audio_key]
+    if generated:
+        st.caption(tr("Listen to message"))
+        st.audio(generated,format="audio/mp3")
+    else:
+        st.caption(tr("Online audio unavailable. Try device speech below."))
+        speak(body,lang)
+        if st.button(tr("Retry audio"),key="retry_audio_"+str(mid)+"_"+lang):
+            speech_audio.clear(body,lang)
+            st.session_state.pop(audio_key,None)
+            st.rerun()
+
 def conversation():
     with db() as con:
         rows=con.execute("SELECT id,sender,body,status,audio,source_lang FROM messages WHERE rid=? ORDER BY id DESC LIMIT 50",(rid,)).fetchall()
     st.session_state["seen_"+rid]=tuple((r[0],r[3]) for r in rows)
     for mid,who,body,status,audio,source_lang in reversed(rows):
         with st.chat_message("user" if who==sender else "assistant"):
-            st.text(who+" · "+status)
+            st.text(tr(who)+" · "+tr(status))
             if who==sender and status=="Acknowledged":
                 st.success(tr("Acknowledged by the other person"))
+            if audio:
+                st.caption(tr("Original voice recording"))
+                st.audio(bytes(audio),format="audio/wav")
             if body:
                 st.text(body)
-                if who!=sender and allow_translation:
-                    attempt="translated_"+str(mid)+"_"+target
-                    if attempt not in st.session_state:
-                        st.session_state[attempt]=translate_message(mid,body,target,source_lang)
-                    translated=st.session_state[attempt]
-                    if translated:
-                        st.caption("Translation · "+preferred)
-                        st.text(translated)
-                        speak(translated,target)
-                        if st.button("Play translated audio (online)",key="tts_"+str(mid)+"_"+target):
-                            st.session_state["tts_audio_"+str(mid)+"_"+target]=speech_audio(translated,target)
-                            if not st.session_state["tts_audio_"+str(mid)+"_"+target]:
-                                st.warning("Online speech unavailable. Try device playback or read the translation.")
-                        if st.session_state.get("tts_audio_"+str(mid)+"_"+target):
-                            st.audio(st.session_state["tts_audio_"+str(mid)+"_"+target],format="audio/mp3")
-                    else:
-                        st.warning("Translation unavailable. Original text shown.")
-                        st.caption("Retry before listening to a translated message.")
-                        if st.button("Retry translation",key="retry_"+str(mid)):
-                            st.session_state.pop(attempt,None)
-                            st.rerun()
-                else:
-                    speak(body,source_lang or target)
-            if audio:
-                st.audio(audio,format="audio/wav")
+                if who!=sender:
+                    if allow_translation and source_lang!=target:
+                        attempt="translated_"+str(mid)+"_"+target
+                        if attempt not in st.session_state:
+                            st.session_state[attempt]=translate_message(mid,body,target,source_lang)
+                        translated=st.session_state[attempt]
+                        if translated:
+                            st.caption(tr("Translation")+" · "+preferred)
+                            st.text(translated)
+                            message_audio(mid,translated,target)
+                        else:
+                            st.warning(tr("Translation unavailable. Original message shown."))
+                            if st.button(tr("Retry translation"),key="retry_"+str(mid)):
+                                st.session_state.pop(attempt,None)
+                                st.rerun()
+                            if not audio:
+                                message_audio(mid,body,source_lang or "en")
+                    elif not audio:
+                        message_audio(mid,body,source_lang or "en")
+                elif not audio:
+                    speak(body,source_lang or "en")
+            elif audio and who!=sender and allow_translation:
+                st.warning(tr("No transcript available. Listen to the original recording."))
             if who!=sender and status=="New":
                 if st.button(tr("Acknowledge"),key="ack"+str(mid)):
                     with db() as con:
