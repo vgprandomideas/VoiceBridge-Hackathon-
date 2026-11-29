@@ -1,8 +1,6 @@
 # VoiceBridge
 
-**Assistive multilingual communication for people who need assistance and their caregivers.**
-
-Scaler × Wispr Flow Hackathon — working prototype submission (Streamlit edition).
+**Accessible multilingual communication for individuals, families and caregivers. Speak, type, translate and connect in your own language.**
 
 [Live prototype](https://voicebridgesolutions.streamlit.app/)
 
@@ -19,6 +17,8 @@ docker compose up --build
 Open http://localhost:3000. No API key or .env file is required for core startup. Stop with Ctrl+C, or `docker compose down` from another terminal.
 
 ## Evaluator walkthrough
+
+Prepared for the Scaler × Wispr Flow Hackathon (Streamlit edition).
 1. Open the app in two independent browser sessions (one may be incognito).
 2. Choose caregiver in one session and create a connection code.
 3. Choose assistance in the other session and enter the code within three minutes.
