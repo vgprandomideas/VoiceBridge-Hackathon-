@@ -64,7 +64,9 @@ def translate_message(mid, body, target):
 
 def speak(body, lang="en"):
     safe=json.dumps(body).replace("<","\\u003c")
-    components.html('<button onclick="play()">Listen to message</button><script>function play(){if(window.speechSynthesis){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(({"en":"en-IN","ta":"ta-IN","hi":"hi-IN","ur":"ur-PK"}.get(lang,lang)))+';speechSynthesis.speak(u);}}</script>',height=45)
+    locale={"en":"en-IN","ta":"ta-IN","hi":"hi-IN","ur":"ur-PK"}.get(lang,lang)
+    components.html('<button onclick="play()">Listen to message</button><span id="status" role="status"></span><script>function play(){let status=document.getElementById("status");if(!window.speechSynthesis){status.textContent=" Speech playback unsupported";return;}speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(locale)+';let voices=speechSynthesis.getVoices();let v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(x=>x.lang.split("-")[0]===u.lang.split("-")[0]);if(v)u.voice=v;u.onerror=()=>status.textContent=" Playback failed; check device speech settings";u.onstart=()=>status.textContent=" Playing";u.onend=()=>status.textContent="";speechSynthesis.speak(u);}</script>',height=55)
+
 
 st.markdown("""<style>
 .stApp {background: radial-gradient(ellipse at 90% 0%, #dcefeb 0%, transparent 45%), linear-gradient(145deg,#f7fafc,#edf3f8); color:#142d40;}
@@ -310,10 +312,10 @@ if recording:
             except Exception:
                 st.error("Transcription unavailable. Use Wispr Flow or type the transcript.")
     else:
-        st.caption("Automatic transcription: optional API key not configured. Wispr Flow and original audio remain available.")
+        st.warning("Automatic transcription is unavailable on this deployment. Dictate the transcript with Wispr Flow in the message box before sending to enable translated text and speech.")
     st.caption("Review your recording before sending. You can add text using Wispr Flow.")
 if recording and not body.strip():
-    st.info("For translation, add a transcript using Wispr Flow or type the message. You can also send original audio alone.")
+    st.info("For translated voice and text, add a transcript using Wispr Flow or type the message. Audio alone can only be replayed in its original language.")
 if st.button("Send message",type="primary",use_container_width=True) and (body.strip() or recording):
     audio=recording.getvalue() if recording else None
     if audio and len(audio)>8*1024*1024:
