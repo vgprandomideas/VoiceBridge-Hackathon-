@@ -188,6 +188,39 @@ st.markdown("""<style>
 </style>""",unsafe_allow_html=True)
 st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication</div><h1>VoiceBridge</h1><p>Speak, type and connect in your own language.</p></div>',unsafe_allow_html=True)
 st.selectbox("Interface language / மொழி / भाषा",list(LANGUAGES),key="ui_language")
+def show_guide():
+    st.markdown("""<style>
+    .vb-guide {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;}
+    .vb-step {background:white;border:1px solid #d9e4e7;border-radius:14px;padding:16px;min-width:0;overflow-wrap:anywhere;}
+    .vb-step svg {width:36px;height:36px;display:block;margin-bottom:10px;color:#087b70;}
+    .vb-step strong {display:block;font-size:1.05rem;color:#172d39;margin-bottom:6px;}
+    .vb-step p {font-size:.92rem;color:#526874;margin:0;}
+    @media(max-width:380px){.vb-guide{grid-template-columns:1fr;}}
+    </style>""",unsafe_allow_html=True)
+    from html import escape
+    def cards(items):
+        parts=[]
+        for path,title,description in items:
+            parts.append('<div class="vb-step"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg><strong>'+escape(tr(title))+'</strong><p>'+escape(tr(description))+'</p></div>')
+        st.markdown('<div class="vb-guide">'+''.join(parts)+'</div>',unsafe_allow_html=True)
+    st.subheader(tr("What is VoiceBridge?"))
+    st.write(tr("A simple communication aid for people with speech difficulties, older adults, caregivers and people who speak different languages."))
+    cards([
+        ('<path d="M3 4h18v13H8l-5 4z"/><path d="M7 8h10M7 12h7"/>',"Type or speak","Send text, dictate with Wispr Flow, or record your voice."),
+        ('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"/>',"Your language","Read translations and listen in your preferred language."),
+        ('<circle cx="8" cy="6" r="3"/><circle cx="17" cy="9" r="3"/><path d="M2 20v-4a6 6 0 0 1 12 0v4M15 15a5 5 0 0 1 7 5"/>',"Individual or group care","Caregivers can manage separate conversations with several people."),
+        ('<path d="M3 12l5 5L21 4M12 17l3 3 7-7"/>',"Confirm receipt","Acknowledge a message so the sender knows you received it.")
+    ])
+    st.subheader(tr("How to use VoiceBridge"))
+    cards([
+        ('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6"/>',"1. Connect","Choose your role. Create a code and share it, or enter the code you received."),
+        ('<path d="M3 5h12M9 3v2M5 5c0 6 4 9 9 11M13 5c0 6-4 9-9 11M14 21l4-10 4 10M16 17h4"/>',"2. Choose languages","Select your interface, spoken and receiving languages."),
+        ('<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>',"3. Send a message","Type and send, or record, stop and send voice. Quick phrases are also available."),
+        ('<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',"4. Read, listen and reply","Read the translated message, play audio, acknowledge and respond.")
+    ])
+    st.caption(tr("Use a modern browser and allow microphone access for recording. Translation may be inaccurate. VoiceBridge is not an emergency or diagnostic service."))
+with st.expander(tr("About VoiceBridge · How to use"),expanded=not bool(st.session_state.get("access") or st.query_params.get("join"))):
+    show_guide()
 if "access" not in st.session_state or st.query_params.get("join"):
     st.session_state.access=st.query_params.get("join","").strip().upper()
     join_role=st.query_params.get("role","receiver")
