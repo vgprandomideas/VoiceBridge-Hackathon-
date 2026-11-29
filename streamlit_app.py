@@ -73,6 +73,23 @@ def share_invite(code, role):
 
 LANGUAGES={"English":"en","Tamil — தமிழ்":"ta","Hindi — हिन्दी":"hi","Telugu — తెలుగు":"te","Malayalam — മലയാളം":"ml","Kannada — ಕನ್ನಡ":"kn","Bengali — বাংলা":"bn","Marathi — मराठी":"mr","Gujarati — ગુજરાતી":"gu","Punjabi — ਪੰਜਾਬੀ":"pa","Odia — ଓଡ଼ିଆ":"or","Urdu — اردو":"ur","Assamese — অসমীয়া":"as"}
 
+UI_TEXT={
+"ta":{"Send a message":"செய்தி அனுப்பவும்","Send text":"உரை அனுப்பவும்","Send voice":"குரல் அனுப்பவும்","Conversation":"உரையாடல்","Quick phrases":"விரைவுச் சொற்றொடர்கள்","Type or dictate a message":"செய்தியைத் தட்டச்சு செய்யவும் அல்லது பேசவும்","Record voice — tap microphone, then stop":"குரலைப் பதிவு செய்யவும்","Acknowledge":"பெற்றதை உறுதிப்படுத்தவும்","Disconnect":"இணைப்பைத் துண்டிக்கவும்","I need water":"எனக்கு தண்ணீர் வேண்டும்","I need food":"எனக்கு உணவு வேண்டும்","Please help me":"தயவுசெய்து உதவுங்கள்","I feel unwell":"எனக்கு உடல்நிலை சரியில்லை","I need the toilet":"நான் கழிப்பறைக்குச் செல்ல வேண்டும்","Thank you":"நன்றி","I am coming":"நான் வருகிறேன்","How can I help?":"நான் எப்படி உதவலாம்?","Please wait":"தயவுசெய்து காத்திருக்கவும்","I understand":"எனக்குப் புரிகிறது"},
+"hi":{"Send a message":"संदेश भेजें","Send text":"लिखित संदेश भेजें","Send voice":"आवाज़ भेजें","Conversation":"बातचीत","Quick phrases":"त्वरित वाक्य","Type or dictate a message":"संदेश लिखें या बोलें","Record voice — tap microphone, then stop":"आवाज़ रिकॉर्ड करें","Acknowledge":"प्राप्ति की पुष्टि करें","Disconnect":"कनेक्शन समाप्त करें","I need water":"मुझे पानी चाहिए","I need food":"मुझे खाना चाहिए","Please help me":"कृपया मेरी मदद करें","I feel unwell":"मेरी तबीयत ठीक नहीं है","I need the toilet":"मुझे शौचालय जाना है","Thank you":"धन्यवाद","I am coming":"मैं आ रहा हूँ","How can I help?":"मैं कैसे मदद कर सकता हूँ?","Please wait":"कृपया प्रतीक्षा करें","I understand":"मैं समझ गया"}
+}
+@st.cache_data(ttl=86400,max_entries=512,show_spinner=False)
+def ui_translate(value,lang):
+    if lang=="en": return value
+    if value in UI_TEXT.get(lang,{}): return UI_TEXT[lang][value]
+    try:
+        response=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"en","tl":lang,"dt":"t","q":value},timeout=(2,3))
+        response.raise_for_status()
+        return "".join(p[0] or "" for p in response.json()[0]).strip() or value
+    except Exception:
+        return value
+def tr(value):
+    return ui_translate(value,LANGUAGES.get(st.session_state.get("ui_language","English"),"en"))
+
 def translate_message(mid, body, target, source=None):
     with db() as con:
         row=con.execute("SELECT body FROM translations WHERE mid=? AND lang=?",(mid,target)).fetchone()
@@ -170,6 +187,7 @@ st.markdown("""<style>
 }
 </style>""",unsafe_allow_html=True)
 st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication</div><h1>VoiceBridge</h1><p>Speak, type and connect in your own language.</p></div>',unsafe_allow_html=True)
+st.selectbox("Interface language / மொழி / भाषा",list(LANGUAGES),key="ui_language")
 if "access" not in st.session_state or st.query_params.get("join"):
     st.session_state.access=st.query_params.get("join","").strip().upper()
     join_role=st.query_params.get("role","receiver")
@@ -192,11 +210,11 @@ if not staff and not resident:
     if st.session_state.access:
         st.warning("This invitation is no longer available. Ask your caregiver for a new one.")
         st.session_state.access=""
-    st.subheader("How can we help you?")
+    st.subheader(tr("How can we help you?"))
     role=st.radio("Choose your role",["I need assistance","I'm a caregiver"],horizontal=False)
     if role=="I'm a caregiver":
         st.write("Create a code and share it with the person you want to help.")
-        if st.button("Create connection code",type="primary",use_container_width=True):
+        if st.button(tr("Create connection code"),type="primary",use_container_width=True):
             gid,key=token(),token()
             with db() as con:
                 con.execute("INSERT INTO groups VALUES (?,?,?)",(gid,"Quick connection",key))
@@ -217,7 +235,7 @@ if not staff and not resident:
                     st.warning("Please enter a group name.")
     else:
         st.write("Create a code to share with your helper, or enter a code they sent.")
-        if st.button("Create connection code",type="primary",use_container_width=True):
+        if st.button(tr("Create connection code"),type="primary",use_container_width=True):
             gid,staffkey,rid,reskey=token(),token(),token(),token()
             with db() as con:
                 con.execute("INSERT INTO groups VALUES (?,?,?)",(gid,"Quick connection",staffkey))
@@ -228,8 +246,8 @@ if not staff and not resident:
             st.rerun()
     st.caption("Enter a shared code regardless of the role selected above. The code determines your conversation role.")
     with st.form("connect"):
-        access=st.text_input("Enter your connection code",placeholder="Paste the code here")
-        if st.form_submit_button("Connect",use_container_width=True):
+        access=st.text_input(tr("Enter your connection code"),placeholder="Paste the code here")
+        if st.form_submit_button(tr("Connect"),use_container_width=True):
             candidate=access.strip()
             normalized=re.sub(r"[\s-]","",candidate).upper()
             valid=False
@@ -253,7 +271,7 @@ if not staff and not resident:
     st.caption("Connect from Android, iPhone, Windows or Mac using a modern browser. Microphone permission is needed for recording. No VoiceBridge installation required.")
     st.caption("For demonstration only. Not an emergency service.")
     st.stop()
-if st.button("Disconnect"):
+if st.button(tr("Disconnect")):
     with db() as con:
         if st.session_state.get("active_rid"):
             con.execute("DELETE FROM presence WHERE rid=? AND role=?",(st.session_state.active_rid,"Caregiver" if staff else "Resident"))
@@ -262,7 +280,7 @@ if st.button("Disconnect"):
     st.rerun()
 if staff:
     gid,name=staff
-    st.header("People you help")
+    st.header(tr("People you help"))
     st.caption(name)
     with st.expander("Caregiver access code"):
         st.code(st.session_state.access)
@@ -276,7 +294,7 @@ if staff:
     if not people:
         st.info("Enter a name above and tap Add person to create their invitation.")
         st.stop()
-    selected=st.selectbox("Who would you like to talk to?",people,format_func=lambda x:x[1])
+    selected=st.selectbox(tr("Who would you like to talk to?"),people,format_func=lambda x:x[1])
     rid,_,key,expires=selected
     with st.expander("Your connection code — share with receiver",expanded=True):
         if st.button("Renew connection code (3 minutes)",use_container_width=True):
@@ -325,21 +343,21 @@ def connection_status():
         con.execute("INSERT OR REPLACE INTO presence VALUES (?,?,?)",(rid,sender,now))
         peer=con.execute("SELECT seen FROM presence WHERE rid=? AND role<>?",(rid,sender)).fetchone()
     if peer and now-peer[0]<15:
-        st.success("Connected — both devices are in this conversation.")
+        st.success(tr("Connected — both devices are in this conversation."))
     else:
-        st.info("Waiting for the other device to join this conversation…")
+        st.info(tr("Waiting for the other device to join this conversation…"))
 connection_status()
 if st.session_state.pop("sent_"+rid,False):
-    st.success("Message saved and sent to the conversation.")
+    st.success(tr("Message saved and sent to the conversation."))
 
-blind=st.checkbox("Accessible mode — larger text and spoken guidance")
+blind=st.checkbox(tr("Accessible mode — larger text and spoken guidance"))
 if blind:
     st.markdown("<style>.stApp p,.stApp label,.stApp button,.stApp textarea{font-size:1.35rem!important}</style>",unsafe_allow_html=True)
-    speak("Choose your language, enter or record a message, then press Send.")
-preferred=st.selectbox("Read and listen in your preferred language",list(LANGUAGES),key="preferred_language")
+    speak(tr("Choose your language, enter or record a message, then press Send."),LANGUAGES[st.session_state.ui_language])
+preferred=st.selectbox(tr("Read and listen in your preferred language"),list(LANGUAGES),index=list(LANGUAGES).index(st.session_state.ui_language),key="preferred_language")
 target=LANGUAGES[preferred]
-source_language=LANGUAGES[st.selectbox("Language you speak or type",list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="source_language")]
-allow_translation=st.checkbox("Translate incoming messages automatically (sends text to external translation service)",value=True)
+source_language=LANGUAGES[st.selectbox(tr("Language you speak or type"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="source_language")]
+allow_translation=st.checkbox(tr("Translate incoming messages automatically (sends text to external translation service)"),value=True)
 st.caption("Demo data only. Translation can be inaccurate; confirm important requests.")
 
 @st.fragment(run_every=0.5)
@@ -362,7 +380,7 @@ def conversation():
         with st.chat_message("user" if who==sender else "assistant"):
             st.text(who+" · "+status)
             if who==sender and status=="Acknowledged":
-                st.success("Acknowledged by the other person")
+                st.success(tr("Acknowledged by the other person"))
             if body:
                 st.text(body)
                 if who!=sender and allow_translation:
@@ -391,14 +409,14 @@ def conversation():
             if audio:
                 st.audio(audio,format="audio/wav")
             if who!=sender and status=="New":
-                if st.button("Acknowledge",key="ack"+str(mid)):
+                if st.button(tr("Acknowledge"),key="ack"+str(mid)):
                     with db() as con:
                         con.execute("UPDATE messages SET status='Acknowledged' WHERE id=? AND rid=?",(mid,rid))
                     st.rerun()
 st.divider()
-st.subheader("Send a message")
+st.subheader(tr("Send a message"))
 st.caption("Type, dictate with Wispr Flow, or record a voice message — no mode switching needed.")
-with st.expander("Wispr Flow help (optional)"):
+with st.expander(tr("Wispr Flow help (optional)")):
     st.write("1. Install and enable Wispr Flow on a supported device.\n\n2. Select the message box below.\n\n3. Activate Flow using your configured shortcut or supported keyboard.\n\n4. Finish dictating, review the text and tap Send message.")
     st.link_button("Get Wispr Flow","https://wisprflow.ai/")
     st.caption("VoiceBridge receives text through device-level dictation. No direct Wispr API connection is used. If Flow is unavailable, type or select a quick phrase.")
@@ -407,24 +425,26 @@ if st.session_state.pop("clear_draft_"+rid,False):
     st.session_state[draft_key]=""
 phrases=["I need water","I need food","Please help me","I feel unwell","I need the toilet","Thank you"] if resident else ["I am coming","How can I help?","Please wait","I understand"]
 symbols={"I need water":"💧","I need food":"🍽️","Please help me":"🤝","I feel unwell":"🩹","I need the toilet":"🚻","Thank you":"🙏","I am coming":"🚶","How can I help?":"🤝","Please wait":"⏳","I understand":"✓"}
-with st.expander("Quick phrases"):
+with st.expander(tr("Quick phrases")):
     for i,phrase in enumerate(phrases):
         if i%2==0:
             cols=st.columns(2)
-        if cols[i%2].button(symbols.get(phrase,"")+" "+phrase,use_container_width=True):
-            st.session_state[draft_key]=phrase
+        if cols[i%2].button(symbols.get(phrase,"")+" "+ui_translate(phrase,source_language),use_container_width=True):
+            st.session_state[draft_key]=ui_translate(phrase,source_language)
+            st.session_state["phrase_source_"+rid]="en" if st.session_state[draft_key]==phrase else source_language
 if "pending_transcript_"+rid in st.session_state:
     st.session_state[draft_key]=st.session_state.pop("pending_transcript_"+rid)
-body=st.text_area("Type or dictate a message",key=draft_key,max_chars=700)
-send_text=st.button("Send text",type="primary",use_container_width=True,disabled=not body.strip())
-recording=st.audio_input("Record voice — tap microphone, then stop",key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
-send_voice=st.button("Send voice",use_container_width=True,disabled=not recording)
+body=st.text_area(tr("Type or dictate a message"),key=draft_key,max_chars=700)
+send_text=st.button(tr("Send text"),type="primary",use_container_width=True,disabled=not body.strip())
+recording=st.audio_input(tr("Record voice — tap microphone, then stop"),key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
+send_voice=st.button(tr("Send voice"),use_container_width=True,disabled=not recording)
 if send_text or send_voice:
     audio=recording.getvalue() if send_voice and recording else None
     if audio and len(audio)>2000000:
         st.error("Recording too large. Please record a shorter message (under about 60 seconds).")
         st.stop()
     outgoing=body.strip() if send_text else ""
+    actual_source="en" if send_text and outgoing in phrases else source_language
     if audio and not outgoing:
         try:
             with st.spinner("Converting voice to text…"):
@@ -434,19 +454,19 @@ if send_text or send_voice:
         if not outgoing:
             st.warning("No speech recognized. Sending original audio.")
     with db() as con:
-        con.execute("INSERT INTO messages (rid,sender,body,audio,source_lang) VALUES (?,?,?,?,?)",(rid,sender,outgoing,audio,source_language))
+        con.execute("INSERT INTO messages (rid,sender,body,audio,source_lang) VALUES (?,?,?,?,?)",(rid,sender,outgoing,audio,actual_source))
     st.session_state["sent_"+rid]=True
     if send_voice:
         st.session_state["record_version_"+rid]=st.session_state.get("record_version_"+rid,0)+1
     if send_text:
         st.session_state["clear_draft_"+rid]=True
     st.rerun()
-with st.expander("Conversation settings"):
+with st.expander(tr("Conversation settings")):
     st.checkbox("Automatically refresh incoming messages (may interrupt playback)",key="auto_refresh",value=True)
 st.divider()
-st.subheader("Conversation")
+st.subheader(tr("Conversation"))
 conversation()
-st.button("Refresh conversation",use_container_width=True)
+st.button(tr("Refresh conversation"),use_container_width=True)
 inbox_status()
 st.caption("Use demonstration data only. Share connection codes privately.")
 st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
