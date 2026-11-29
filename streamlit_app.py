@@ -65,6 +65,21 @@ def invite_code(con):
         if not con.execute("SELECT 1 FROM residents WHERE token=? UNION SELECT 1 FROM reverse_invites WHERE code=?",(code,code)).fetchone():
             return code
 
+def resolve_invite(con, raw, now=None):
+    now=int(time.time()) if now is None else now
+    raw=raw.strip()
+    normalized=re.sub(r"[\s-]","",raw).upper()
+    receiver=con.execute("SELECT token,expires FROM residents WHERE token IN (?,?)",(raw,normalized)).fetchone()
+    helper=con.execute("SELECT groups.token,reverse_invites.expires FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid WHERE code=?",(normalized,)).fetchone()
+    for match in (receiver,helper):
+        if match and match[1]>now:
+            return match[0],""
+    if raw and con.execute("SELECT 1 FROM groups WHERE token=?",(raw,)).fetchone():
+        return raw,""
+    if receiver or helper:
+        return "","This code has expired. Ask the sender to renew it."
+    return "","Code not found on this server. Both browsers must open the same VoiceBridge address and Docker instance."
+
 def share_invite(code, role):
     base=os.environ.get("VOICEBRIDGE_PUBLIC_URL","").strip()
     if not base:
@@ -236,24 +251,21 @@ def show_guide():
 with st.expander(tr("About VoiceBridge · How to use"),expanded=not bool(st.session_state.get("access") or st.query_params.get("join"))):
     show_guide()
 if "access" not in st.session_state or st.query_params.get("join"):
-    st.session_state.access=st.query_params.get("join","").strip().upper()
-    join_role=st.query_params.get("role","receiver")
-    incoming_code=st.session_state.access
+    incoming_code=st.query_params.get("join","")
     st.query_params.clear()
-    with db() as con:
-        if join_role=="giver":
-            match=con.execute("SELECT groups.token FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid WHERE code=? AND expires>?",(st.session_state.access,int(time.time()))).fetchone()
-            st.session_state.access=match[0] if match else ""
-        elif not con.execute("SELECT 1 FROM residents WHERE token=? AND expires>?",(st.session_state.access,int(time.time()))).fetchone():
-            st.session_state.access=""
-    if incoming_code and not st.session_state.access:
-        st.session_state.invite_error=True
+    st.session_state.access=""
+    if incoming_code:
+        with db() as con:
+            st.session_state.access,error=resolve_invite(con,incoming_code)
+        if error:
+            st.session_state.invite_error=error
 with db() as con:
     staff=con.execute("SELECT id,name FROM groups WHERE token=?",(st.session_state.access,)).fetchone()
     resident=con.execute("SELECT id,gid,name FROM residents WHERE token=?",(st.session_state.access,)).fetchone()
 if not staff and not resident:
-    if st.session_state.pop("invite_error",False):
-        st.error("Invitation expired or not recognized. Ask the sender to renew the code, or enter a fresh code below.")
+    error=st.session_state.pop("invite_error","")
+    if error:
+        st.error(error)
     if st.session_state.access:
         st.warning("This invitation is no longer available. Ask your caregiver for a new one.")
         st.session_state.access=""
@@ -296,26 +308,13 @@ if not staff and not resident:
     with st.form("connect"):
         access=st.text_input(tr("Enter your connection code"),placeholder="Paste the code here")
         if st.form_submit_button(tr("Connect"),use_container_width=True):
-            candidate=access.strip()
-            normalized=re.sub(r"[\s-]","",candidate).upper()
-            valid=False
             with db() as con:
-                now=int(time.time())
-                receiver=con.execute("SELECT token FROM residents WHERE token=? AND expires>?",(normalized,now)).fetchone()
-                helper=con.execute("SELECT groups.token FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid WHERE code=? AND expires>?",(normalized,now)).fetchone()
-                if receiver:
-                    candidate=receiver[0]
-                    valid=True
-                elif helper:
-                    candidate=helper[0]
-                    valid=True
-                elif con.execute("SELECT 1 FROM groups WHERE token=?",(candidate,)).fetchone():
-                    valid=True
-            if valid:
+                candidate,error=resolve_invite(con,access)
+            if candidate:
                 st.session_state.access=candidate
                 st.rerun()
             else:
-                st.error("Code invalid or expired. Ask the sender to generate a fresh code.")
+                st.error(error)
     st.caption("Connect from Android, iPhone, Windows or Mac using a modern browser. Microphone permission is needed for recording. No VoiceBridge installation required.")
     st.caption("For demonstration only. Not an emergency service.")
     st.stop()
