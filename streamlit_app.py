@@ -319,22 +319,24 @@ st.caption("Demo data only. Translation can be inaccurate; confirm important req
 @st.fragment(run_every=0.5)
 def inbox_status():
     with db() as con:
-        latest=con.execute("SELECT COALESCE(MAX(id),0) FROM messages WHERE rid=?",(rid,)).fetchone()[0]
-    if latest>st.session_state.get("seen_"+rid,0):
+        latest=tuple(con.execute("SELECT id,status FROM messages WHERE rid=? ORDER BY id DESC LIMIT 50",(rid,)).fetchall())
+    if latest!=st.session_state.get("seen_"+rid,()):
         if st.session_state.get("auto_refresh",False):
             st.rerun()
         else:
-            st.info("New message available — tap Refresh conversation below.")
+            st.info("Conversation updated — tap Refresh conversation below.")
     else:
         st.caption("Listening for new messages…")
 
 def conversation():
     with db() as con:
         rows=con.execute("SELECT id,sender,body,status,audio,source_lang FROM messages WHERE rid=? ORDER BY id DESC LIMIT 50",(rid,)).fetchall()
-    st.session_state["seen_"+rid]=max([r[0] for r in rows],default=0)
+    st.session_state["seen_"+rid]=tuple((r[0],r[3]) for r in rows)
     for mid,who,body,status,audio,source_lang in reversed(rows):
         with st.chat_message("user" if who==sender else "assistant"):
             st.text(who+" · "+status)
+            if who==sender and status=="Acknowledged":
+                st.success("Acknowledged by the other person")
             if body:
                 st.text(body)
                 if who!=sender and allow_translation:
@@ -362,20 +364,13 @@ def conversation():
                     speak(body,source_lang or target)
             if audio:
                 st.audio(audio,format="audio/wav")
-            if staff and who=="Resident" and status=="New":
+            if who!=sender and status=="New":
                 if st.button("Acknowledge",key="ack"+str(mid)):
                     with db() as con:
                         con.execute("UPDATE messages SET status='Acknowledged' WHERE id=? AND rid=?",(mid,rid))
                     st.rerun()
 st.subheader("What would you like to say?")
-st.markdown("**Choose your communication method**")
-method=st.radio("Input method",["Type a message","Dictate with Wispr Flow","Record original voice"],horizontal=False,key="input_method")
-if method=="Dictate with Wispr Flow":
-    st.link_button("Open Wispr Flow","https://wisprflow.ai/",use_container_width=True)
-    st.caption("Tap the message field below, then activate Flow using your device controls.")
-    with st.expander("Connect Wispr Flow on your device",expanded=True):
-        st.markdown("**Android:** Tap the message field, then the Flow Bubble. **iPhone:** Switch to the Flow keyboard and tap its microphone. **Windows:** Hold Ctrl + Win. **Mac:** Hold Fn (or your configured shortcut). Finish dictating and review the inserted text.")
-        st.link_button("Setup and troubleshooting","https://docs.wisprflow.ai/articles/6409258247-starting-your-first-dictation")
+st.caption("Type, dictate with Wispr Flow, or record a voice message — no mode switching needed.")
 with st.expander("Wispr Flow help (optional)"):
     st.write("1. Install and enable Wispr Flow on a supported device.\n\n2. Select the message box below.\n\n3. Activate Flow using your configured shortcut or supported keyboard.\n\n4. Finish dictating, review the text and tap Send message.")
     st.link_button("Get Wispr Flow","https://wisprflow.ai/")
@@ -392,19 +387,16 @@ for i,phrase in enumerate(phrases):
         st.session_state[draft_key]=phrase
 if "pending_transcript_"+rid in st.session_state:
     st.session_state[draft_key]=st.session_state.pop("pending_transcript_"+rid)
-if method=="Record original voice":
-    recording=st.audio_input("Tap microphone to record, then stop",key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
-    body=""
-    st.caption("Tap Send voice after recording. Speech recognition and translation are automatic.")
-else:
-    recording=None
-    body=st.text_area("Message",key=draft_key,max_chars=700)
-if st.button("Send voice" if method=="Record original voice" else "Send message",type="primary",use_container_width=True,disabled=not (body.strip() or recording)):
-    audio=recording.getvalue() if recording else None
+body=st.text_area("Type or dictate a message",key=draft_key,max_chars=700)
+send_text=st.button("Send text",type="primary",use_container_width=True,disabled=not body.strip())
+recording=st.audio_input("Record voice — tap microphone, then stop",key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
+send_voice=st.button("Send voice",use_container_width=True,disabled=not recording)
+if send_text or send_voice:
+    audio=recording.getvalue() if send_voice and recording else None
     if audio and len(audio)>2000000:
         st.error("Recording too large. Please record a shorter message (under about 60 seconds).")
         st.stop()
-    outgoing=body.strip()
+    outgoing=body.strip() if send_text else ""
     if audio and not outgoing:
         try:
             with st.spinner("Converting voice to text…"):
@@ -416,8 +408,10 @@ if st.button("Send voice" if method=="Record original voice" else "Send message"
     with db() as con:
         con.execute("INSERT INTO messages (rid,sender,body,audio,source_lang) VALUES (?,?,?,?,?)",(rid,sender,outgoing,audio,source_language))
     st.session_state["sent_"+rid]=True
-    st.session_state["record_version_"+rid]=st.session_state.get("record_version_"+rid,0)+1
-    st.session_state["clear_draft_"+rid]=True
+    if send_voice:
+        st.session_state["record_version_"+rid]=st.session_state.get("record_version_"+rid,0)+1
+    if send_text:
+        st.session_state["clear_draft_"+rid]=True
     st.rerun()
 with st.expander("Conversation settings"):
     st.checkbox("Automatically refresh incoming messages (may interrupt playback)",key="auto_refresh",value=True)
