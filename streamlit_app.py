@@ -134,7 +134,6 @@ def translate_message(mid, body, target, source=None):
         print("Translation fallback failed:",type(exc).__name__,flush=True)
     return None
 
-@st.cache_data(ttl=3600, max_entries=128, show_spinner=False)
 def speech_audio(body, lang):
     try:
         from gtts import gTTS
@@ -411,6 +410,32 @@ def inbox_status():
     else:
         st.caption("Listening for new messages…")
 
+with st.expander(tr("Test translation and audio")):
+    samples={"en":"I need water.","ta":"எனக்கு தண்ணீர் வேண்டும்.","hi":"मुझे पानी चाहिए।","kn":"ನನಗೆ ನೀರು ಬೇಕು.","te":"నాకు నీళ్లు కావాలి."}
+    test_source=LANGUAGES[st.selectbox(tr("Test spoken language"),list(LANGUAGES),key="test_source")]
+    test_target=LANGUAGES[st.selectbox(tr("Test receiving language"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="test_target")]
+    st.write(samples[test_source])
+    if st.button(tr("Test translation and audio"),key="run_language_test"):
+        # Negative IDs isolate fixed, public test phrases from real messages.
+        test_id=-100-list(samples).index(test_source)
+        with st.spinner(tr("Testing translation and audio…")):
+            result=translate_message(test_id,samples[test_source],test_target,test_source)
+            sound=speech_audio(result,test_target) if result else None
+        st.session_state["language_test_result"]=(test_source,test_target,result,sound)
+    test_result=st.session_state.get("language_test_result")
+    if test_result and test_result[:2]==(test_source,test_target):
+        result,sound=test_result[2:]
+        if result:
+            st.success(tr("Translation returned"))
+            st.write(result)
+            if sound:
+                st.success(tr("Audio generated — press play to verify"))
+                st.audio(sound,format="audio/mp3")
+            else:
+                st.warning(tr("Online audio generation failed. Try device speech."))
+                speak(result,test_target)
+        else:
+            st.error(tr("Translation failed. Please retry."))
 def message_audio(mid,body,lang):
     audio_key="tts_audio_"+str(mid)+"_"+lang
     if audio_key not in st.session_state:
@@ -423,7 +448,6 @@ def message_audio(mid,body,lang):
         st.caption(tr("Online audio unavailable. Try device speech below."))
         speak(body,lang)
         if st.button(tr("Retry audio"),key="retry_audio_"+str(mid)+"_"+lang):
-            speech_audio.clear(body,lang)
             st.session_state.pop(audio_key,None)
             st.rerun()
 
