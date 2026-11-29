@@ -71,9 +71,10 @@ def share_invite(code, role):
     st.link_button("Share via WhatsApp","https://wa.me/?"+urlencode({"text":message}),use_container_width=True)
     st.code(link,language=None)
 
-LANGUAGES={"English":"en","Tamil — தமிழ்":"ta","Hindi — हिन्दी":"hi","Kannada — ಕನ್ನಡ":"kn"}
+LANGUAGES={"English":"en","Tamil — தமிழ்":"ta","Hindi — हिन्दी":"hi","Kannada — ಕನ್ನಡ":"kn","Telugu — తెలుగు":"te"}
 
 UI_TEXT={
+"te":{"Send a message":"సందేశం పంపండి","Send text":"వచనం పంపండి","Send voice":"వాయిస్ పంపండి","Conversation":"సంభాషణ","Quick phrases":"త్వరిత వాక్యాలు","Type or dictate a message":"సందేశాన్ని టైప్ చేయండి లేదా మాట్లాడండి","Record voice — tap microphone, then stop":"గొంతును రికార్డ్ చేయండి","Acknowledge":"అందినట్లు నిర్ధారించండి","Disconnect":"కనెక్షన్ ముగించండి","I need water":"నాకు నీళ్లు కావాలి","I need food":"నాకు ఆహారం కావాలి","Please help me":"దయచేసి నాకు సహాయం చేయండి","I feel unwell":"నాకు ఆరోగ్యం బాగోలేదు","I need the toilet":"నేను మరుగుదొడ్డికి వెళ్లాలి","Thank you":"ధన్యవాదాలు","I am coming":"నేను వస్తున్నాను","How can I help?":"నేను ఎలా సహాయం చేయగలను?","Please wait":"దయచేసి వేచి ఉండండి","I understand":"నాకు అర్థమైంది"},
 "kn":{"Send a message":"ಸಂದೇಶ ಕಳುಹಿಸಿ","Send text":"ಪಠ್ಯ ಕಳುಹಿಸಿ","Send voice":"ಧ್ವನಿ ಕಳುಹಿಸಿ","Conversation":"ಸಂಭಾಷಣೆ","Quick phrases":"ತ್ವರಿತ ನುಡಿಗಟ್ಟುಗಳು","Type or dictate a message":"ಸಂದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮಾತನಾಡಿ","Record voice — tap microphone, then stop":"ಧ್ವನಿ ದಾಖಲಿಸಿ","Acknowledge":"ಸ್ವೀಕೃತಿಯನ್ನು ದೃಢಪಡಿಸಿ","Disconnect":"ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಿ","I need water":"ನನಗೆ ನೀರು ಬೇಕು","I need food":"ನನಗೆ ಆಹಾರ ಬೇಕು","Please help me":"ದಯವಿಟ್ಟು ಸಹಾಯ ಮಾಡಿ","I feel unwell":"ನನಗೆ ಹುಷಾರಿಲ್ಲ","I need the toilet":"ನಾನು ಶೌಚಾಲಯಕ್ಕೆ ಹೋಗಬೇಕು","Thank you":"ಧನ್ಯವಾದಗಳು","I am coming":"ನಾನು ಬರುತ್ತಿದ್ದೇನೆ","How can I help?":"ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?","Please wait":"ದಯವಿಟ್ಟು ಕಾಯಿರಿ","I understand":"ನನಗೆ ಅರ್ಥವಾಯಿತು"},
 
 "ta":{"Send a message":"செய்தி அனுப்பவும்","Send text":"உரை அனுப்பவும்","Send voice":"குரல் அனுப்பவும்","Conversation":"உரையாடல்","Quick phrases":"விரைவுச் சொற்றொடர்கள்","Type or dictate a message":"செய்தியைத் தட்டச்சு செய்யவும் அல்லது பேசவும்","Record voice — tap microphone, then stop":"குரலைப் பதிவு செய்யவும்","Acknowledge":"பெற்றதை உறுதிப்படுத்தவும்","Disconnect":"இணைப்பைத் துண்டிக்கவும்","I need water":"எனக்கு தண்ணீர் வேண்டும்","I need food":"எனக்கு உணவு வேண்டும்","Please help me":"தயவுசெய்து உதவுங்கள்","I feel unwell":"எனக்கு உடல்நிலை சரியில்லை","I need the toilet":"நான் கழிப்பறைக்குச் செல்ல வேண்டும்","Thank you":"நன்றி","I am coming":"நான் வருகிறேன்","How can I help?":"நான் எப்படி உதவலாம்?","Please wait":"தயவுசெய்து காத்திருக்கவும்","I understand":"எனக்குப் புரிகிறது"},
@@ -192,7 +193,7 @@ st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication
 for language_key in ("ui_language","preferred_language","source_language"):
     if language_key in st.session_state and st.session_state[language_key] not in LANGUAGES:
         st.session_state[language_key]="English"
-st.selectbox("Interface language / மொழி / भाषा / ಭಾಷೆ",list(LANGUAGES),key="ui_language")
+st.selectbox("Interface language / மொழி / भाषा / ಭಾಷೆ / భాష",list(LANGUAGES),key="ui_language")
 def show_guide():
     st.markdown("""<style>
     .vb-guide {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;}
