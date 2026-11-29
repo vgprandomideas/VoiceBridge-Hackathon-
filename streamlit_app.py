@@ -66,7 +66,15 @@ def invite_code(con):
             return code
 
 def share_invite(code, role):
-    base=os.environ.get("VOICEBRIDGE_PUBLIC_URL","https://voicebridgesolutions.streamlit.app/")
+    base=os.environ.get("VOICEBRIDGE_PUBLIC_URL","").strip()
+    if not base:
+        host=st.context.headers.get("Host","")
+        if re.fullmatch(r"[A-Za-z0-9.\-]+(?::[0-9]+)?",host):
+            scheme="http" if host.split(":")[0] in ("localhost","127.0.0.1") or re.fullmatch(r"[0-9.]+",host.split(":")[0]) else "https"
+            base=scheme+"://"+host
+        else:
+            st.caption("Open the same VoiceBridge server on both devices and enter the connection code manually.")
+            return
     link=base.rstrip("/")+"/?"+urlencode({"join":code,"role":role})
     message="Join me on VoiceBridge. Connection code: "+code+" (valid for 3 minutes). Open: "+link
     st.link_button("Share via WhatsApp","https://wa.me/?"+urlencode({"text":message}),use_container_width=True)
@@ -275,8 +283,9 @@ if not staff and not resident:
     else:
         st.write("Create a code to share with your helper, or enter a code they sent.")
         if st.button(tr("Create connection code"),type="primary",use_container_width=True):
-            gid,staffkey,rid,reskey=token(),token(),token(),token()
+            gid,staffkey,rid=token(),token(),token()
             with db() as con:
+                reskey=invite_code(con)
                 con.execute("INSERT INTO groups VALUES (?,?,?)",(gid,"Quick connection",staffkey))
                 con.execute("INSERT INTO residents (id,gid,name,token,expires) VALUES (?,?,?,?,?)",(rid,gid,"Assistance receiver",reskey,0))
                 code=invite_code(con)
@@ -350,12 +359,11 @@ if staff:
             st.warning("Invitation expired. Generate a fresh invitation above.")
         else:
             st.caption("Invitation valid until "+time.strftime("%H:%M:%S UTC",time.gmtime(expires)))
-        base=os.environ.get("VOICEBRIDGE_PUBLIC_URL","https://voicebridgesolutions.streamlit.app/")
         if expires>time.time():
             share_invite(key,"receiver")
         st.caption("Or enter this code on the assistance screen:")
         st.code(key,language=None)
-        st.caption("Anyone with this invitation can access this conversation. Share privately.")
+        st.caption("Both devices must open the same server. For Docker on another device, use the host computer’s LAN address, not localhost. Share invitations privately.")
     sender="Caregiver"
 else:
     rid,gid,name=resident
