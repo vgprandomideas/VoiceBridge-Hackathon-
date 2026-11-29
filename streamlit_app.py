@@ -63,17 +63,28 @@ def translate_message(mid, body, target):
         row=con.execute("SELECT body FROM translations WHERE mid=? AND lang=?",(mid,target)).fetchone()
     if row:
         return row[0]
+    params={"client":"gtx","sl":"auto","tl":target,"dt":"t","q":body}
+    for host in ("translate.googleapis.com","translate.google.com"):
+        try:
+            response=requests.get("https://"+host+"/translate_a/single",params=params,headers={"User-Agent":"Mozilla/5.0"},timeout=5)
+            response.raise_for_status()
+            translated="".join(part[0] or "" for part in response.json()[0]).strip()
+            if translated:
+                with db() as con:
+                    con.execute("INSERT OR REPLACE INTO translations VALUES (?,?,?)",(mid,target,translated))
+                return translated
+        except Exception as exc:
+            print("Translation endpoint failed:",host,type(exc).__name__,flush=True)
     try:
-        response=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":target,"dt":"t","q":body},timeout=8)
-        response.raise_for_status()
-        translated="".join(part[0] or "" for part in response.json()[0])
-        if not translated:
-            return None
-        with db() as con:
-            con.execute("INSERT OR REPLACE INTO translations VALUES (?,?,?)",(mid,target,translated))
-        return translated
-    except Exception:
-        return None
+        from deep_translator import GoogleTranslator
+        translated=GoogleTranslator(source="auto",target=target).translate(body)
+        if translated:
+            with db() as con:
+                con.execute("INSERT OR REPLACE INTO translations VALUES (?,?,?)",(mid,target,translated))
+            return translated
+    except Exception as exc:
+        print("Translation fallback failed:",type(exc).__name__,flush=True)
+    return None
 
 def speak(body, lang="en"):
     safe=json.dumps(body).replace("<","\\u003c")
@@ -269,7 +280,7 @@ def conversation():
                 st.text(body)
                 if who!=sender and allow_translation:
                     attempt="translated_"+str(mid)+"_"+target
-                    if not st.session_state.get(attempt):
+                    if attempt not in st.session_state:
                         st.session_state[attempt]=translate_message(mid,body,target)
                     translated=st.session_state[attempt]
                     if translated:
