@@ -150,26 +150,30 @@ if not staff and not resident:
                 con.execute("INSERT INTO reverse_invites VALUES (?,?,?)",(code,gid,int(time.time())+180))
             st.session_state.access=reskey
             st.rerun()
+    st.caption("Enter a shared code regardless of the role selected above. The code determines your conversation role.")
     with st.form("connect"):
         access=st.text_input("Enter your connection code",placeholder="Paste the code here")
         if st.form_submit_button("Connect",use_container_width=True):
+            candidate=access.strip()
+            normalized=re.sub(r"[\s-]","",candidate).upper()
+            valid=False
             with db() as con:
-                table="groups" if role=="I'm a caregiver" else "residents"
-                candidate=access.strip()
-                if table=="residents":
-                    candidate=re.sub(r"[\s-]","",candidate).upper() if len(re.sub(r"[\s-]","",candidate))==10 else candidate
-                valid=con.execute("SELECT id FROM residents WHERE token=? AND expires>?",(candidate,int(time.time()))).fetchone() if table=="residents" else con.execute("SELECT id FROM groups WHERE token=?",(candidate,)).fetchone()
-            if not valid and table=="groups":
-                with db() as con:
-                    match=con.execute("SELECT groups.token FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid WHERE code=? AND expires>?",(re.sub(r"[\s-]","",candidate).upper(),int(time.time()))).fetchone()
-                if match:
-                    candidate=match[0]
+                now=int(time.time())
+                receiver=con.execute("SELECT token FROM residents WHERE token=? AND expires>?",(normalized,now)).fetchone()
+                helper=con.execute("SELECT groups.token FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid WHERE code=? AND expires>?",(normalized,now)).fetchone()
+                if receiver:
+                    candidate=receiver[0]
+                    valid=True
+                elif helper:
+                    candidate=helper[0]
+                    valid=True
+                elif con.execute("SELECT 1 FROM groups WHERE token=?",(candidate,)).fetchone():
                     valid=True
             if valid:
                 st.session_state.access=candidate
                 st.rerun()
             else:
-                st.error("Code not recognized. Check it with your caregiver.")
+                st.error("Code invalid or expired. Ask the sender to generate a fresh code.")
     st.caption("Connect from Android, iPhone, Windows or Mac using a modern browser. Microphone permission is needed for recording. No VoiceBridge installation required.")
     st.caption("For demonstration only. Not an emergency service.")
     st.stop()
