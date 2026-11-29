@@ -64,7 +64,7 @@ def translate_message(mid, body, target):
 
 def speak(body, lang="en"):
     safe=json.dumps(body).replace("<","\\u003c")
-    components.html('<button onclick="play()">Listen to message</button><script>function play(){if(window.speechSynthesis){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(lang+"-IN")+';speechSynthesis.speak(u);}}</script>',height=45)
+    components.html('<button onclick="play()">Listen to message</button><script>function play(){if(window.speechSynthesis){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance('+safe+');u.lang='+json.dumps(({"en":"en-IN","ta":"ta-IN","hi":"hi-IN","ur":"ur-PK"}.get(lang,lang)))+';speechSynthesis.speak(u);}}</script>',height=45)
 
 st.markdown("""<style>
 .stApp {background: radial-gradient(ellipse at 90% 0%, #dcefeb 0%, transparent 45%), linear-gradient(145deg,#f7fafc,#edf3f8); color:#142d40;}
@@ -79,9 +79,10 @@ h1,h2,h3,p,label {color:#142d40;}
 .vb-brand p {color:#e0f4f1;margin:8px 0 0;}
 </style>""",unsafe_allow_html=True)
 st.markdown('<div class="vb-brand"><h1>VoiceBridge</h1><p>A simple way to ask for help and stay connected.</p></div>',unsafe_allow_html=True)
-if "access" not in st.session_state:
-    st.session_state.access=st.query_params.get("join","").strip()
+if "access" not in st.session_state or st.query_params.get("join"):
+    st.session_state.access=st.query_params.get("join","").strip().upper()
     join_role=st.query_params.get("role","receiver")
+    incoming_code=st.session_state.access
     st.query_params.clear()
     with db() as con:
         if join_role=="giver":
@@ -89,10 +90,14 @@ if "access" not in st.session_state:
             st.session_state.access=match[0] if match else ""
         elif not con.execute("SELECT 1 FROM residents WHERE token=? AND expires>?",(st.session_state.access,int(time.time()))).fetchone():
             st.session_state.access=""
+    if incoming_code and not st.session_state.access:
+        st.session_state.invite_error=True
 with db() as con:
     staff=con.execute("SELECT id,name FROM groups WHERE token=?",(st.session_state.access,)).fetchone()
     resident=con.execute("SELECT id,gid,name FROM residents WHERE token=?",(st.session_state.access,)).fetchone()
 if not staff and not resident:
+    if st.session_state.pop("invite_error",False):
+        st.error("Invitation expired or not recognized. Ask the sender to renew the code, or enter a fresh code below.")
     if st.session_state.access:
         st.warning("This invitation is no longer available. Ask your caregiver for a new one.")
         st.session_state.access=""
@@ -245,7 +250,7 @@ def conversation():
                 st.text(body)
                 if who!=sender and allow_translation:
                     attempt="translated_"+str(mid)+"_"+target
-                    if attempt not in st.session_state:
+                    if not st.session_state.get(attempt):
                         st.session_state[attempt]=translate_message(mid,body,target)
                     translated=st.session_state[attempt]
                     if translated:
@@ -253,7 +258,8 @@ def conversation():
                         st.text(translated)
                         speak(translated,target)
                     else:
-                        st.caption("Translation unavailable. Original text shown.")
+                        st.warning("Translation unavailable. Original text shown.")
+                        speak(body,"en")
                         if st.button("Retry translation",key="retry_"+str(mid)):
                             st.session_state.pop(attempt,None)
                             st.rerun()
