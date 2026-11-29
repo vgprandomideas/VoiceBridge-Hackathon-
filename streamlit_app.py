@@ -153,6 +153,21 @@ st.markdown("""<style>
 .vb-brand h1 {color:white;margin:6px 0;font-size:2.15rem;letter-spacing:-.04em;}
 .vb-brand p {color:#e5f5f2;margin:0;font-size:1rem;}
 @media(max-width:600px){.block-container{padding:1rem .85rem 2rem;}.vb-brand{padding:20px;border-radius:16px;margin-bottom:16px;}.vb-brand h1{font-size:1.8rem;}[data-testid="stChatMessage"]{padding:12px;}.stButton button{min-height:50px;}}
+
+/* Keep the application inside the viewport, including on narrow phones. */
+.block-container {width:100%;box-sizing:border-box;margin-inline:auto;padding-top:4rem;}
+[data-testid="stMainBlockContainer"] {box-sizing:border-box;min-width:0;}
+[data-testid="stVerticalBlock"],[data-testid="stHorizontalBlock"],[data-testid="stColumn"],[data-testid="stChatMessageContent"] {min-width:0;}
+[data-testid="stCodeBlock"],[data-testid="stCodeBlock"] pre {max-width:100%;overflow-x:auto;}
+[data-testid="stMarkdownContainer"],[data-testid="stChatMessageContent"] {overflow-wrap:anywhere;}
+[data-testid="stAudio"],[data-testid="stAudioInput"],audio,iframe {max-width:100%;}
+@media(max-width:600px){
+ .block-container {width:100%;padding:3.75rem max(16px,env(safe-area-inset-right)) 2rem max(16px,env(safe-area-inset-left));}
+ .vb-brand {padding:20px 16px;margin-bottom:12px;}
+ [data-testid="stChatMessage"] {padding:12px;min-width:0;}
+ [data-testid="stHorizontalBlock"] {gap:8px;}
+ [data-testid="stButton"] button,[data-testid="stLinkButton"] a {white-space:normal;overflow-wrap:anywhere;}
+}
 </style>""",unsafe_allow_html=True)
 st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication</div><h1>VoiceBridge</h1><p>Speak, type and connect in your own language.</p></div>',unsafe_allow_html=True)
 if "access" not in st.session_state or st.query_params.get("join"):
