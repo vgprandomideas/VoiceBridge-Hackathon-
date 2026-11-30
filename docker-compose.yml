@@ -2,7 +2,9 @@ services:
   voicebridge:
     build: .
     ports:
-      - "3000:3000"
+      - "0.0.0.0:3000:3000"
+    environment:
+      VOICEBRIDGE_PUBLIC_URL: "${VOICEBRIDGE_PUBLIC_URL:-}"
     volumes:
       - voicebridge-data:/data
 volumes:
