@@ -50,6 +50,7 @@ def db():
             con.execute("ALTER TABLE messages ADD COLUMN source_lang TEXT")
         con.execute("CREATE TABLE IF NOT EXISTS translations (mid INTEGER, lang TEXT, body TEXT, PRIMARY KEY(mid,lang))")
         con.execute("CREATE TABLE IF NOT EXISTS paired_rooms (rid TEXT PRIMARY KEY)")
+        con.execute("CREATE TABLE IF NOT EXISTS room_disconnects (rid TEXT PRIMARY KEY, generation TEXT NOT NULL)")
         con.execute("CREATE TABLE IF NOT EXISTS presence (rid TEXT, role TEXT, seen INTEGER, PRIMARY KEY(rid,role))")
         yield con
         con.commit()
@@ -283,7 +284,7 @@ if not staff and not resident:
             gid,key=token(),token()
             with db() as con:
                 con.execute("INSERT INTO groups VALUES (?,?,?)",(gid,"Quick connection",key))
-                con.execute("INSERT INTO residents (id,gid,name,token,expires) VALUES (?,?,?,?,?)",(token(),gid,"Assistance receiver",invite_code(con),int(time.time())+180))
+                con.execute("INSERT INTO residents (id,gid,name,token,expires) VALUES (?,?,?,?,?)",(token(),gid,"Assistance receiver",invite_code(con),int(time.time())+181))
             st.session_state.access=key
             st.rerun()
         st.caption("For multiple people, create a care group below.")
@@ -307,7 +308,7 @@ if not staff and not resident:
                 con.execute("INSERT INTO groups VALUES (?,?,?)",(gid,"Quick connection",staffkey))
                 con.execute("INSERT INTO residents (id,gid,name,token,expires) VALUES (?,?,?,?,?)",(rid,gid,"Assistance receiver",reskey,0))
                 code=invite_code(con)
-                con.execute("INSERT INTO reverse_invites VALUES (?,?,?)",(code,gid,int(time.time())+180))
+                con.execute("INSERT INTO reverse_invites VALUES (?,?,?)",(code,gid,int(time.time())+181))
             st.session_state.access=reskey
             st.rerun()
     st.caption("Enter a shared code regardless of the role selected above. The code determines your conversation role.")
@@ -327,8 +328,12 @@ if not staff and not resident:
 if st.button(tr("Disconnect")):
     with db() as con:
         if st.session_state.get("active_rid"):
+            con.execute("INSERT OR REPLACE INTO room_disconnects VALUES (?,?)",(st.session_state.active_rid,token()))
+            con.execute("UPDATE residents SET expires=0 WHERE id=?",(st.session_state.active_rid,))
+            con.execute("DELETE FROM reverse_invites WHERE gid=(SELECT gid FROM residents WHERE id=?)",(st.session_state.active_rid,))
             con.execute("DELETE FROM paired_rooms WHERE rid=?",(st.session_state.active_rid,))
             con.execute("DELETE FROM presence WHERE rid=?",(st.session_state.active_rid,))
+    st.session_state.pop("generation_"+str(st.session_state.get("active_rid","")),None)
     st.session_state.access=""
     st.query_params.clear()
     st.rerun()
@@ -340,7 +345,7 @@ if staff:
         name=st.text_input("Name of the person you help")
         if st.form_submit_button("Add person",use_container_width=True) and name.strip():
             with db() as con:
-                con.execute("INSERT INTO residents (id,gid,name,token,expires) VALUES (?,?,?,?,?)",(token(),gid,name.strip()[:80],invite_code(con),int(time.time())+180))
+                con.execute("INSERT INTO residents (id,gid,name,token,expires) VALUES (?,?,?,?,?)",(token(),gid,name.strip()[:80],invite_code(con),int(time.time())+181))
     with db() as con:
         people=con.execute("SELECT id,name,token,expires FROM residents WHERE gid=?",(gid,)).fetchall()
     if not people:
@@ -353,7 +358,7 @@ if staff:
     with st.expander("Your connection code — share with receiver",expanded=not already_paired):
         if st.button("Renew connection code (3 minutes)",use_container_width=True):
             with db() as con:
-                con.execute("UPDATE residents SET expires=? WHERE id=? AND gid=?",(int(time.time())+180,rid,gid))
+                con.execute("UPDATE residents SET expires=? WHERE id=? AND gid=?",(int(time.time())+181,rid,gid))
             st.rerun()
         st.write("Invitation expires 3 minutes after generation. Existing conversations remain active.")
         if already_paired:
@@ -390,15 +395,27 @@ else:
             if st.button("Create fresh connection code",use_container_width=True):
                 with db() as con:
                     con.execute("DELETE FROM reverse_invites WHERE gid=?",(gid,))
-                    con.execute("INSERT INTO reverse_invites VALUES (?,?,?)",(invite_code(con),gid,int(time.time())+180))
+                    con.execute("INSERT INTO reverse_invites VALUES (?,?,?)",(invite_code(con),gid,int(time.time())+181))
                 st.rerun()
 
 st.session_state.active_rid=rid
+generation_key="generation_"+rid
+with db() as con:
+    generation_row=con.execute("SELECT generation FROM room_disconnects WHERE rid=?",(rid,)).fetchone()
+if generation_key not in st.session_state:
+    st.session_state[generation_key]=generation_row[0] if generation_row else ""
 
 @st.fragment(run_every=2)
 def connection_status():
     now=int(time.time())
     with db() as con:
+        generation_row=con.execute("SELECT generation FROM room_disconnects WHERE rid=?",(rid,)).fetchone()
+        generation=generation_row[0] if generation_row else ""
+        if generation!=st.session_state.get(generation_key,""):
+            st.session_state.access=""
+            st.session_state.pop(generation_key,None)
+            st.session_state.invite_error="The other participant disconnected. Create a new connection."
+            st.rerun()
         con.execute("INSERT OR REPLACE INTO presence VALUES (?,?,?)",(rid,sender,now))
         peer=con.execute("SELECT seen FROM presence WHERE rid=? AND role<>?",(rid,sender)).fetchone()
         if peer and now-peer[0]<15:
