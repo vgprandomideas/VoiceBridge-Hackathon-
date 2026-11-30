@@ -104,6 +104,9 @@ UI_TEXT={
 "ta":{"Send a message":"செய்தி அனுப்பவும்","Send text":"உரை அனுப்பவும்","Send voice":"குரல் அனுப்பவும்","Conversation":"உரையாடல்","Quick phrases":"விரைவுச் சொற்றொடர்கள்","Type or dictate a message":"செய்தியைத் தட்டச்சு செய்யவும் அல்லது பேசவும்","Record voice — tap microphone, then stop":"குரலைப் பதிவு செய்யவும்","Acknowledge":"பெற்றதை உறுதிப்படுத்தவும்","Disconnect":"இணைப்பைத் துண்டிக்கவும்","I need water":"எனக்கு தண்ணீர் வேண்டும்","I need food":"எனக்கு உணவு வேண்டும்","Please help me":"தயவுசெய்து உதவுங்கள்","I feel unwell":"எனக்கு உடல்நிலை சரியில்லை","I need the toilet":"நான் கழிப்பறைக்குச் செல்ல வேண்டும்","Thank you":"நன்றி","I am coming":"நான் வருகிறேன்","How can I help?":"நான் எப்படி உதவலாம்?","Please wait":"தயவுசெய்து காத்திருக்கவும்","I understand":"எனக்குப் புரிகிறது"},
 "hi":{"Send a message":"संदेश भेजें","Send text":"लिखित संदेश भेजें","Send voice":"आवाज़ भेजें","Conversation":"बातचीत","Quick phrases":"त्वरित वाक्य","Type or dictate a message":"संदेश लिखें या बोलें","Record voice — tap microphone, then stop":"आवाज़ रिकॉर्ड करें","Acknowledge":"प्राप्ति की पुष्टि करें","Disconnect":"कनेक्शन समाप्त करें","I need water":"मुझे पानी चाहिए","I need food":"मुझे खाना चाहिए","Please help me":"कृपया मेरी मदद करें","I feel unwell":"मेरी तबीयत ठीक नहीं है","I need the toilet":"मुझे शौचालय जाना है","Thank you":"धन्यवाद","I am coming":"मैं आ रहा हूँ","How can I help?":"मैं कैसे मदद कर सकता हूँ?","Please wait":"कृपया प्रतीक्षा करें","I understand":"मैं समझ गया"}
 }
+for locale, labels in {"ta":{"Type":"தட்டச்சு","Speak":"பேசுங்கள்","Tap microphone to speak":"பேச மைக்ரோஃபோனை அழுத்தவும்","Connected":"இணைக்கப்பட்டது","Received":"பெறப்பட்டது","You":"நீங்கள்","Listen to message":"கேளுங்கள்","Language and accessibility settings":"மொழி மற்றும் அணுகல் அமைப்புகள்","Send text":"உரையை அனுப்பவும்","Send voice":"குரலை அனுப்பவும்","Type or dictate a message":"செய்தியைத் தட்டச்சு செய்யவும் அல்லது பேசவும்","Disconnect":"இணைப்பைத் துண்டிக்கவும்","Acknowledged":"உறுதிப்படுத்தப்பட்டது"},"hi":{"Type":"लिखें","Speak":"बोलें","Tap microphone to speak":"बोलने के लिए माइक्रोफ़ोन दबाएँ","Connected":"कनेक्टेड","Received":"प्राप्त","You":"आप","Listen to message":"सुनें","Language and accessibility settings":"भाषा और सुगम्यता सेटिंग्स","Send text":"टेक्स्ट भेजें","Send voice":"आवाज़ भेजें","Type or dictate a message":"संदेश लिखें या बोलें","Disconnect":"कनेक्शन समाप्त करें","Acknowledged":"पुष्टि हुई"},"kn":{"Type":"ಟೈಪ್ ಮಾಡಿ","Speak":"ಮಾತನಾಡಿ","Tap microphone to speak":"ಮಾತನಾಡಲು ಮೈಕ್ರೋಫೋನ್ ಒತ್ತಿ","Connected":"ಸಂಪರ್ಕಗೊಂಡಿದೆ","Received":"ಸ್ವೀಕರಿಸಲಾಗಿದೆ","You":"ನೀವು","Listen to message":"ಆಲಿಸಿ","Language and accessibility settings":"ಭಾಷೆ ಮತ್ತು ಪ್ರವೇಶಿಸುವಿಕೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು","Send text":"ಪಠ್ಯ ಕಳುಹಿಸಿ","Send voice":"ಧ್ವನಿ ಕಳುಹಿಸಿ","Type or dictate a message":"ಸಂದೇಶ ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮಾತನಾಡಿ","Disconnect":"ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಿ","Acknowledged":"ದೃಢಪಡಿಸಲಾಗಿದೆ"},"te":{"Type":"టైప్ చేయండి","Speak":"మాట్లాడండి","Tap microphone to speak":"మాట్లాడటానికి మైక్రోఫోన్ నొక్కండి","Connected":"కనెక్ట్ అయింది","Received":"అందింది","You":"మీరు","Listen to message":"వినండి","Language and accessibility settings":"భాష మరియు ప్రాప్యత సెట్టింగ్‌లు","Send text":"వచనం పంపండి","Send voice":"వాయిస్ పంపండి","Type or dictate a message":"సందేశాన్ని టైప్ చేయండి లేదా మాట్లాడండి","Disconnect":"కనెక్షన్ ముగించండి","Acknowledged":"నిర్ధారించబడింది"}}.items():
+    UI_TEXT.setdefault(locale,{}).update(labels)
+
 @st.cache_data(ttl=86400,max_entries=512,show_spinner=False)
 def ui_translate(value,lang):
     if lang=="en": return value
@@ -216,7 +219,10 @@ st.markdown('<div class="vb-brand"><div class="eyebrow">Accessible communication
 for language_key in ("ui_language","preferred_language","source_language"):
     if language_key in st.session_state and st.session_state[language_key] not in LANGUAGES:
         st.session_state[language_key]="English"
-st.selectbox("Interface language / மொழி / भाषा / ಭಾಷೆ / భాష",list(LANGUAGES),key="ui_language")
+def sync_language():
+    st.session_state["preferred_language"]=st.session_state.ui_language
+    st.session_state["source_language"]=st.session_state.ui_language
+st.selectbox("Language / மொழி / भाषा / ಭಾಷೆ / భాష",list(LANGUAGES),key="ui_language",on_change=sync_language)
 def show_guide():
     st.markdown("""<style>
     .vb-guide {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;}
@@ -535,7 +541,7 @@ with st.expander(tr("Quick phrases")):
             st.session_state["phrase_source_"+rid]="en" if st.session_state[draft_key]==phrase else source_language
 if "pending_transcript_"+rid in st.session_state:
     st.session_state[draft_key]=st.session_state.pop("pending_transcript_"+rid)
-mode=st.radio(tr("Message mode"),[ "Type","Speak"],horizontal=True,label_visibility="collapsed",key="mode_"+rid)
+mode=st.radio(tr("Message mode"),["Type","Speak"],format_func=tr,horizontal=True,label_visibility="collapsed",key="mode_"+rid)
 body=""
 recording=None
 send_text=send_voice=False
