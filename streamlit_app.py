@@ -328,11 +328,9 @@ if st.button(tr("Disconnect")):
     st.rerun()
 if staff:
     gid,name=staff
-    st.header(tr("People you help"))
-    st.caption(name)
     with st.expander("Caregiver access code"):
         st.code(st.session_state.access)
-    with st.form("add"):
+    with st.expander("Manage care group"), st.form("add"):
         name=st.text_input("Name of the person you help")
         if st.form_submit_button("Add person",use_container_width=True) and name.strip():
             with db() as con:
@@ -342,7 +340,7 @@ if staff:
     if not people:
         st.info("Enter a name above and tap Add person to create their invitation.")
         st.stop()
-    selected=st.selectbox(tr("Who would you like to talk to?"),people,format_func=lambda x:x[1])
+    selected=people[0] if len(people)==1 else st.selectbox(tr("Who would you like to talk to?"),people,format_func=lambda x:x[1])
     rid,_,key,expires=selected
     with db() as con:
         already_paired=bool(con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone())
@@ -366,13 +364,13 @@ if staff:
     sender="Caregiver"
 else:
     rid,gid,name=resident
-    st.header("Hello, "+name)
-    st.write("Send a message to your caregiver below.")
     sender="Resident"
     with db() as con:
         invitation=con.execute("SELECT code,expires FROM reverse_invites WHERE gid=? ORDER BY expires DESC LIMIT 1",(gid,)).fetchone()
+    with db() as con:
+        already_paired=bool(con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone())
     if invitation:
-        with st.expander("Your connection code — share with caregiver",expanded=True):
+        with st.expander("Connection invitation",expanded=not already_paired):
             with db() as con:
                 already_paired=bool(con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone())
             if already_paired:
@@ -401,7 +399,7 @@ def connection_status():
             con.execute("INSERT OR IGNORE INTO paired_rooms VALUES (?)",(rid,))
         paired=con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone()
     if paired:
-        st.success(tr("Connected — conversation remains active until disconnected."))
+        st.success(tr("Connected"))
         if not peer or now-peer[0]>=15:
             st.caption(tr("Other device temporarily offline."))
     else:
@@ -410,15 +408,16 @@ connection_status()
 if st.session_state.pop("sent_"+rid,False):
     st.success(tr("Message saved and sent to the conversation."))
 
-blind=st.checkbox(tr("Accessible mode — larger text and spoken guidance"))
-if blind:
-    st.markdown("<style>.stApp p,.stApp label,.stApp button,.stApp textarea{font-size:1.35rem!important}</style>",unsafe_allow_html=True)
-    speak(tr("Choose your language, enter or record a message, then press Send."),LANGUAGES[st.session_state.ui_language])
-preferred=st.selectbox(tr("Read and listen in your preferred language"),list(LANGUAGES),index=list(LANGUAGES).index(st.session_state.ui_language),key="preferred_language")
-target=LANGUAGES[preferred]
-source_language=LANGUAGES[st.selectbox(tr("Language you speak or type"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="source_language")]
-allow_translation=st.checkbox(tr("Translate incoming messages automatically (sends text to external translation service)"),value=True)
-st.caption(tr("Translation ON: incoming messages are translated into your receiving language and playable audio is prepared. Translation OFF: original messages only. Online audio uses an external speech service. Use demo data only."))
+with st.expander(tr("Language and accessibility settings")):
+    blind=st.checkbox(tr("Accessible mode — larger text and spoken guidance"))
+    if blind:
+        st.markdown("<style>.stApp p,.stApp label,.stApp button,.stApp textarea{font-size:1.35rem!important}</style>",unsafe_allow_html=True)
+        speak(tr("Choose your language, enter or record a message, then press Send."),LANGUAGES[st.session_state.ui_language])
+    preferred=st.selectbox(tr("Read and listen in your preferred language"),list(LANGUAGES),index=list(LANGUAGES).index(st.session_state.ui_language),key="preferred_language")
+    target=LANGUAGES[preferred]
+    source_language=LANGUAGES[st.selectbox(tr("Language you speak or type"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="source_language")]
+    allow_translation=st.checkbox(tr("Translate incoming messages automatically (sends text to external translation service)"),value=True)
+    st.caption(tr("Translation ON: incoming messages are translated into your receiving language and playable audio is prepared. Translation OFF: original messages only. Online audio uses an external speech service. Use demo data only."))
 
 @st.fragment(run_every=0.5)
 def inbox_status():
@@ -432,7 +431,7 @@ def inbox_status():
     else:
         st.caption("Listening for new messages…")
 
-with st.expander(tr("Test translation and audio")):
+with st.sidebar.expander(tr("Test translation and audio")):
     samples={"en":"I need water.","ta":"எனக்கு தண்ணீர் வேண்டும்.","hi":"मुझे पानी चाहिए।","kn":"ನನಗೆ ನೀರು ಬೇಕು.","te":"నాకు నీళ్లు కావాలి."}
     test_source=LANGUAGES[st.selectbox(tr("Test spoken language"),list(LANGUAGES),key="test_source")]
     test_target=LANGUAGES[st.selectbox(tr("Test receiving language"),list(LANGUAGES),index=list(LANGUAGES).index(preferred),key="test_target")]
@@ -480,9 +479,9 @@ def conversation():
     st.session_state["seen_"+rid]=tuple((r[0],r[3]) for r in rows)
     for mid,who,body,status,audio,source_lang in reversed(rows):
         with st.chat_message("user" if who==sender else "assistant"):
-            st.text(tr(who)+" · "+tr(status))
+            st.caption(tr("You") if who==sender else tr("Received"))
             if who==sender and status=="Acknowledged":
-                st.success(tr("Acknowledged by the other person"))
+                st.caption(tr("Acknowledged"))
             if audio:
                 st.caption(tr("Original voice recording"))
                 st.audio(bytes(audio),format="audio/wav")
@@ -497,8 +496,7 @@ def conversation():
                         if translated:
                             st.caption(tr("Translation")+" · "+preferred)
                             st.text(translated)
-                            if st.button(tr("Listen to message"),key="listen_translated_"+str(mid)):
-                                message_audio(mid,translated,target)
+                            message_audio(mid,translated,target)
                         else:
                             st.warning(tr("Translation unavailable. Original message shown."))
                             if st.button(tr("Retry translation"),key="retry_"+str(mid)):
@@ -506,10 +504,9 @@ def conversation():
                                 st.rerun()
                             if not audio and st.button(tr("Listen to message"),key="listen_original_"+str(mid)):
                                 message_audio(mid,body,source_lang or "en")
-                    elif not audio and st.button(tr("Listen to message"),key="listen_original_"+str(mid)):
+                    elif not audio:
                         message_audio(mid,body,source_lang or "en")
-                elif not audio:
-                    speak(body,source_lang or "en")
+
             elif audio and who!=sender and allow_translation:
                 st.warning(tr("No transcript available. Listen to the original recording."))
             if who!=sender and status=="New":
@@ -519,8 +516,8 @@ def conversation():
                     st.rerun()
 st.divider()
 st.subheader(tr("Send a message"))
-st.caption("Type, dictate with Wispr Flow, or record a voice message — no mode switching needed.")
-with st.expander(tr("Wispr Flow help (optional)")):
+
+with st.sidebar.expander(tr("Wispr Flow help (optional)")):
     st.write("1. Install and enable Wispr Flow on a supported device.\n\n2. Select the message box below.\n\n3. Activate Flow using your configured shortcut or supported keyboard.\n\n4. Finish dictating, review the text and tap Send message.")
     st.link_button("Get Wispr Flow","https://wisprflow.ai/")
     st.caption("VoiceBridge receives text through device-level dictation. No direct Wispr API connection is used. If Flow is unavailable, type or select a quick phrase.")
@@ -538,10 +535,16 @@ with st.expander(tr("Quick phrases")):
             st.session_state["phrase_source_"+rid]="en" if st.session_state[draft_key]==phrase else source_language
 if "pending_transcript_"+rid in st.session_state:
     st.session_state[draft_key]=st.session_state.pop("pending_transcript_"+rid)
-body=st.text_area(tr("Type or dictate a message"),key=draft_key,max_chars=700)
-send_text=st.button(tr("Send text"),type="primary",use_container_width=True,disabled=not body.strip())
-recording=st.audio_input(tr("Record voice — tap microphone, then stop"),key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
-send_voice=st.button(tr("Send voice"),use_container_width=True,disabled=not recording)
+mode=st.radio(tr("Message mode"),[ "Type","Speak"],horizontal=True,label_visibility="collapsed",key="mode_"+rid)
+body=""
+recording=None
+send_text=send_voice=False
+if mode=="Type":
+    body=st.text_area(tr("Type or dictate a message"),key=draft_key,max_chars=700,label_visibility="collapsed",placeholder=tr("Type or dictate a message"))
+    send_text=st.button(tr("Send text"),type="primary",use_container_width=True,disabled=not body.strip())
+else:
+    recording=st.audio_input(tr("Tap microphone to speak"),key="record_"+rid+"_"+str(st.session_state.get("record_version_"+rid,0)))
+    send_voice=st.button(tr("Send voice"),type="primary",use_container_width=True,disabled=not recording)
 if send_text or send_voice:
     audio=recording.getvalue() if send_voice and recording else None
     if audio and len(audio)>2000000:
@@ -574,5 +577,5 @@ def live_conversation():
     st.button(tr("Refresh conversation"),use_container_width=True)
     conversation()
 live_conversation()
-st.caption("Use demonstration data only. Share connection codes privately.")
-st.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
+st.sidebar.caption("Use demonstration data only. Share connection codes privately.")
+st.sidebar.caption("Browser speech playback depends on device support. Automatic text translation uses an external experimental service. Recorded speech is transcribed locally when no transcript is provided. Local SQLite data may be lost on cloud restarts.")
