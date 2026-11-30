@@ -423,7 +423,10 @@ def connection_status():
         # Pairing is committed when a valid invitation is accepted, not by heartbeat timing.
         paired=con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone()
     if paired:
-        st.success(tr("Connected"))
+        if not st.session_state.get("pair_confirmed_"+rid):
+            st.session_state["pair_confirmed_"+rid]=True
+            st.rerun()
+        st.success(tr("Device connected"))
         if not peer or now-peer[0]>=15:
             st.caption(tr("Other device temporarily offline."))
     else:
