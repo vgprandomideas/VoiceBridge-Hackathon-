@@ -70,10 +70,11 @@ def resolve_invite(con, raw, now=None):
     now=int(time.time()) if now is None else now
     raw=raw.strip()
     normalized=re.sub(r"[\s-]","",raw).upper()
-    receiver=con.execute("SELECT token,expires FROM residents WHERE token IN (?,?)",(raw,normalized)).fetchone()
-    helper=con.execute("SELECT groups.token,reverse_invites.expires FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid WHERE code=?",(normalized,)).fetchone()
+    receiver=con.execute("SELECT token,expires,id FROM residents WHERE token IN (?,?)",(raw,normalized)).fetchone()
+    helper=con.execute("SELECT groups.token,reverse_invites.expires,residents.id FROM reverse_invites JOIN groups ON groups.id=reverse_invites.gid JOIN residents ON residents.gid=groups.id WHERE code=?",(normalized,)).fetchone()
     for match in (receiver,helper):
         if match and match[1]>now:
+            con.execute("INSERT OR IGNORE INTO paired_rooms VALUES (?)",(match[2],))
             return match[0],""
     if raw and con.execute("SELECT 1 FROM groups WHERE token=?",(raw,)).fetchone():
         return raw,""
@@ -255,8 +256,9 @@ def show_guide():
         ('<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',"4. Read, listen and reply","Read the translated message, play audio, acknowledge and respond.")
     ])
     st.caption(tr("Use a modern browser and allow microphone access for recording. Translation may be inaccurate. VoiceBridge is not an emergency or diagnostic service."))
-with st.expander(tr("About VoiceBridge · How to use"),expanded=not bool(st.session_state.get("access") or st.query_params.get("join"))):
-    show_guide()
+if not st.session_state.get("access") and not st.query_params.get("join"):
+    if st.checkbox("Show VoiceBridge help",value=False):
+        show_guide()
 if "access" not in st.session_state or st.query_params.get("join"):
     incoming_code=st.query_params.get("join","")
     st.query_params.clear()
@@ -418,8 +420,7 @@ def connection_status():
             st.rerun()
         con.execute("INSERT OR REPLACE INTO presence VALUES (?,?,?)",(rid,sender,now))
         peer=con.execute("SELECT seen FROM presence WHERE rid=? AND role<>?",(rid,sender)).fetchone()
-        if peer and now-peer[0]<15:
-            con.execute("INSERT OR IGNORE INTO paired_rooms VALUES (?)",(rid,))
+        # Pairing is committed when a valid invitation is accepted, not by heartbeat timing.
         paired=con.execute("SELECT 1 FROM paired_rooms WHERE rid=?",(rid,)).fetchone()
     if paired:
         st.success(tr("Connected"))
